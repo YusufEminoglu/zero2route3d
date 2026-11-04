@@ -99,16 +99,16 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
         self.addParameter(QgsProcessingParameterEnum(
             self.WALK_PROFILE, "Walking profile", options=[get_profile(k).name for k in self.walk_keys], defaultValue=0))
         self.addParameter(QgsProcessingParameterNumber(
-            self.MAX_WALK_M, "Maximum walk to or from a stop (m)", type=QgsProcessingParameterNumber.Double,
+            self.MAX_WALK_M, "Maximum walk to or from a stop (m)", type=QgsProcessingParameterNumber.Type.Double,
             defaultValue=800.0, minValue=50.0, maxValue=5000.0))
         self.addParameter(QgsProcessingParameterNumber(
-            self.MAX_RIDES, "Maximum number of vehicles", type=QgsProcessingParameterNumber.Integer,
+            self.MAX_RIDES, "Maximum number of vehicles", type=QgsProcessingParameterNumber.Type.Integer,
             defaultValue=4, minValue=1, maxValue=8))
         self.addParameter(QgsProcessingParameterVectorLayer(
             self.NETWORK_LAYER, "Street network for walking (optional; else OpenStreetMap)",
-            [QgsProcessing.TypeVectorLine], optional=True))
+            [QgsProcessing.SourceType.TypeVectorLine], optional=True))
         self.addParameter(QgsProcessingParameterRasterLayer(self.DEM_LAYER, "DEM (optional)", optional=True))
-        self.addParameter(QgsProcessingParameterFeatureSink(self.OUTPUT, "Journey legs", type=QgsProcessing.TypeVectorLine))
+        self.addParameter(QgsProcessingParameterFeatureSink(self.OUTPUT, "Journey legs", type=QgsProcessing.SourceType.TypeVectorLine))
 
     def processAlgorithm(self, parameters: Dict[str, Any], context: QgsProcessingContext,
                          feedback: QgsProcessingFeedback) -> Dict[str, Any]:
@@ -188,7 +188,7 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
                            ("to_stop", STRING), ("depart", STRING), ("arrive", STRING), ("minutes", DOUBLE),
                            ("trip_id", STRING)):
             fields.append(make_field(name, kind))
-        sink, dest_id = self.parameterAsSink(parameters, self.OUTPUT, context, fields, QgsWkbTypes.LineStringZ, wgs84())
+        sink, dest_id = self.parameterAsSink(parameters, self.OUTPUT, context, fields, QgsWkbTypes.Type.LineStringZ, wgs84())
 
         for number, leg in enumerate(journey.legs, start=1):
             coords = self._leg_coords(engine, network, leg, here, there, profile_key, direct)
@@ -202,7 +202,7 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
                 stop_name(leg.to_stop) or "Destination", format_time(leg.depart_s), format_time(leg.arrive_s),
                 round((leg.arrive_s - leg.depart_s) / 60.0, 1), leg.trip_id,
             ])
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         feedback.pushInfo(
             f"Depart {format_time(journey.depart_s)}, arrive {format_time(journey.arrive_s)} "

@@ -71,21 +71,21 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_ORIGINS,
                 "Origin Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.INPUT_DESTS,
                 "Destination Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_NETWORK,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -109,7 +109,7 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "OD Cost Matrix Table",
-                type=QgsProcessing.TypeVector,
+                type=QgsProcessing.SourceType.TypeVector,
             )
         )
 
@@ -141,7 +141,7 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.NoGeometry,
+            QgsWkbTypes.Type.NoGeometry,
             source_origins.sourceCrs(),
         )
 
@@ -211,7 +211,7 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
                 r["climb_m"],
                 r["calories_kcal"],
             ])
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

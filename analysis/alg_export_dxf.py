@@ -65,7 +65,7 @@ class ExportRouteToDxfAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.V_SCALE,
                 "Profile Vertical Exaggeration Scale",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=5.0,
             )
         )

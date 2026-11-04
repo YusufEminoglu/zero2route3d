@@ -305,7 +305,7 @@ class EnvironmentalSurfaceSampler:
         with contextlib.suppress(Exception):
             from qgis.core import QgsRasterBandStats
 
-            flags = QgsRasterBandStats.Min | QgsRasterBandStats.Max
+            flags = QgsRasterBandStats.Stats.Min | QgsRasterBandStats.Stats.Max
             stats = layer.dataProvider().bandStatistics(1, flags, layer.extent(), 0)
             minimum = float(stats.minimumValue)
             maximum = float(stats.maximumValue)

@@ -71,21 +71,21 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_ORIGIN,
                 "Evacuation Origin Point",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.INPUT_MUSTERS,
                 "Safe Muster / Assembly Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_NETWORK,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -100,7 +100,7 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "Safest Evacuation Route (LineStringZ)",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -127,7 +127,7 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.LineStringZ,
+            QgsWkbTypes.Type.LineStringZ,
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
@@ -199,7 +199,7 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
                 plan.route_result.statistics.elevation_gain_m,
                 plan.risk_score,
             ])
-            sink.addFeature(out_f, QgsFeatureSink.FastInsert)
+            sink.addFeature(out_f, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

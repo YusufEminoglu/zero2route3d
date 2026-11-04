@@ -25,7 +25,7 @@ from ..core.ahp_engine import AHPEngine
 if hasattr(Qgis, "RasterBandStatistic"):
     _MIN_MAX_STATS = Qgis.RasterBandStatistic.Min | Qgis.RasterBandStatistic.Max
 else:
-    _MIN_MAX_STATS = QgsRasterBandStats.Min | QgsRasterBandStats.Max
+    _MIN_MAX_STATS = QgsRasterBandStats.Stats.Min | QgsRasterBandStats.Stats.Max
 
 
 class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
@@ -105,7 +105,7 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
                 QgsProcessingParameterNumber(
                     key,
                     label,
-                    type=QgsProcessingParameterNumber.Double,
+                    type=QgsProcessingParameterNumber.Type.Double,
                     defaultValue=default,
                     minValue=1.0,
                     maxValue=9.0,

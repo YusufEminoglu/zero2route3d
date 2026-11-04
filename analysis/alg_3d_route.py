@@ -106,7 +106,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterVectorLayer(
                 self.NETWORK_LAYER,
                 "Custom Road Network Layer",
-                types=[QgsProcessing.TypeVectorLine],
+                types=[QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -114,7 +114,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.MAX_SNAP_DISTANCE,
                 "Maximum Network Snap Distance (m)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=1000.0,
                 minValue=10.0,
                 maxValue=10000.0,
@@ -124,7 +124,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.DEPARTURE_HOUR,
                 "Departure time, local solar hour (-1 = ignore time of day)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=-1.0,
                 minValue=-1.0,
                 maxValue=24.0,
@@ -134,7 +134,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.DAY_OF_YEAR,
                 "Day of year for the sun position (1-365)",
-                type=QgsProcessingParameterNumber.Integer,
+                type=QgsProcessingParameterNumber.Type.Integer,
                 defaultValue=172,
                 minValue=1,
                 maxValue=366,
@@ -151,7 +151,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "3D Route Layer",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -233,7 +233,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.LineStringZ,
+            QgsWkbTypes.Type.LineStringZ,
             crs_wgs84,
         )
 
@@ -256,7 +256,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             diagnostics.get("blocked_by_access", 0),
             round(res.statistics.turn_delay_s, 1),
         ])
-        sink.addFeature(feat, QgsFeatureSink.FastInsert)
+        sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

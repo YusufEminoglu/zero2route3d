@@ -61,7 +61,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_NETWORK,
                 "Pedestrian & Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
             )
         )
         self.addParameter(
@@ -75,7 +75,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "Audited 3D Walkability Network",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -106,7 +106,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.LineString,
+            QgsWkbTypes.Type.LineString,
             source.sourceCrs(),
         )
 
@@ -180,7 +180,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
                 is_ada,
                 round(walk_score, 1),
             ])
-            sink.addFeature(out_feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(out_feat, QgsFeatureSink.Flag.FastInsert)
 
             count += 1
             if total_feats > 0:

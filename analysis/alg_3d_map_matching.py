@@ -64,14 +64,14 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_TRACK,
                 "Raw GPS Track Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_NETWORK,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -86,7 +86,7 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT_LINE,
                 "Snapped 3D Route (LineStringZ)",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -112,7 +112,7 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT_LINE,
             context,
             fields,
-            QgsWkbTypes.LineStringZ,
+            QgsWkbTypes.Type.LineStringZ,
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
@@ -156,7 +156,7 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
                 res.mean_snapping_error_m,
                 res.status_message,
             ])
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

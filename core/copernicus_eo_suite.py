@@ -408,7 +408,7 @@ def apply_environmental_raster_symbology(
             v_max = v_min + 1.0
 
         fnc = QgsColorRampShader()
-        fnc.setColorRampType(QgsColorRampShader.Interpolated)
+        fnc.setColorRampType(QgsColorRampShader.Type.Interpolated)
 
         if palette_type == "ndvi_greens":
             items = [

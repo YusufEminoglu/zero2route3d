@@ -68,14 +68,14 @@ class Pareto3DRoutesAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_POINTS,
                 "Origin & Destination Points Layer (2 Points)",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_NETWORK,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -106,7 +106,7 @@ class Pareto3DRoutesAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT_ROUTES,
                 "Pareto Frontier Alternatives (LineStringZ)",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -135,7 +135,7 @@ class Pareto3DRoutesAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT_ROUTES,
             context,
             fields,
-            QgsWkbTypes.LineStringZ,
+            QgsWkbTypes.Type.LineStringZ,
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
@@ -190,7 +190,7 @@ class Pareto3DRoutesAlgorithm(QgsProcessingAlgorithm):
                     sol.statistics.elevation_gain_m,
                     sol.statistics.total_calories_kcal,
                 ])
-                sink.addFeature(feat, QgsFeatureSink.FastInsert)
+                sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

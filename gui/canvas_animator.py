@@ -154,7 +154,7 @@ class Route2DCanvasAnimator(QObject):
                 with contextlib.suppress(Exception):
                     from qgis.core import QgsProperty, QgsSymbolLayer
                     svg_layer.setDataDefinedProperty(
-                        QgsSymbolLayer.PropertyAngle,
+                        QgsSymbolLayer.Property.PropertyAngle,
                         QgsProperty.fromField("heading"),
                     )
                 symbol = QgsMarkerSymbol()

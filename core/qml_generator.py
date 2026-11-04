@@ -143,21 +143,21 @@ def apply_multiprofile_categorized_renderer(layer: Any, field_name: str = "mode_
             # Layer 0: Outer Glow
             sl_glow = QgsSimpleLineSymbolLayer(glow_col)
             sl_glow.setWidth(glow_width)
-            sl_glow.setPenCapStyle(Qt.PenCapStyle.RoundCap if hasattr(Qt, "PenCapStyle") else Qt.RoundCap)
-            sl_glow.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin if hasattr(Qt, "PenJoinStyle") else Qt.RoundJoin)
+            sl_glow.setPenCapStyle(Qt.PenCapStyle.RoundCap)
+            sl_glow.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin)
             sym.changeSymbolLayer(0, sl_glow)
 
             # Layer 1: Core Line
             sl_core = QgsSimpleLineSymbolLayer(qcol)
             sl_core.setWidth(line_width)
             if key in ("wheelchair", "stroller"):
-                sl_core.setPenStyle(Qt.PenStyle.DashLine if hasattr(Qt, "PenStyle") else Qt.DashLine)
+                sl_core.setPenStyle(Qt.PenStyle.DashLine)
             elif key in ("jogger", "night_walk"):
-                sl_core.setPenStyle(Qt.PenStyle.DashDotLine if hasattr(Qt, "PenStyle") else Qt.DashDotLine)
+                sl_core.setPenStyle(Qt.PenStyle.DashDotLine)
             else:
-                sl_core.setPenStyle(Qt.PenStyle.SolidLine if hasattr(Qt, "PenStyle") else Qt.SolidLine)
-            sl_core.setPenCapStyle(Qt.PenCapStyle.RoundCap if hasattr(Qt, "PenCapStyle") else Qt.RoundCap)
-            sl_core.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin if hasattr(Qt, "PenJoinStyle") else Qt.RoundJoin)
+                sl_core.setPenStyle(Qt.PenStyle.SolidLine)
+            sl_core.setPenCapStyle(Qt.PenCapStyle.RoundCap)
+            sl_core.setPenJoinStyle(Qt.PenJoinStyle.RoundJoin)
             sym.appendSymbolLayer(sl_core)
 
             label = f"{prof.name} ({prof.category.capitalize()})"

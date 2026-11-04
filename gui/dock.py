@@ -126,7 +126,7 @@ def _vector_filters() -> Any:
     if hasattr(Qgis, "LayerFilter") and hasattr(Qgis, "LayerFilters"):
         return Qgis.LayerFilters(Qgis.LayerFilter.PointLayer | Qgis.LayerFilter.PolygonLayer)
     if hasattr(QgsMapLayerProxyModel, "PointLayer") and hasattr(QgsMapLayerProxyModel, "PolygonLayer"):
-        return QgsMapLayerProxyModel.PointLayer | QgsMapLayerProxyModel.PolygonLayer
+        return QgsMapLayerProxyModel.Filter.PointLayer | QgsMapLayerProxyModel.Filter.PolygonLayer
     return getattr(QgsMapLayerProxyModel, "VectorLayer", 1)
 
 
@@ -154,7 +154,7 @@ def _create_route_point_marker_symbol(letter: str, main_color_hex: str, ring_col
 
     # 1. Outer halo / accent drop ring
     outer = QgsSimpleMarkerSymbolLayer()
-    outer.setShape(QgsSimpleMarkerSymbolLayer.Circle)
+    outer.setShape(QgsSimpleMarkerSymbolLayer.Shape.Circle)
     outer.setSize(8.8)
     outer.setColor(QColor(ring_color_hex))
     outer.setStrokeColor(QColor("#ffffff"))
@@ -163,7 +163,7 @@ def _create_route_point_marker_symbol(letter: str, main_color_hex: str, ring_col
 
     # 2. Main circular pin badge
     inner = QgsSimpleMarkerSymbolLayer()
-    inner.setShape(QgsSimpleMarkerSymbolLayer.Circle)
+    inner.setShape(QgsSimpleMarkerSymbolLayer.Shape.Circle)
     inner.setSize(7.0)
     inner.setColor(QColor(main_color_hex))
     inner.setStrokeColor(QColor("#ffffff"))

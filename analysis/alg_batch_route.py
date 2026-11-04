@@ -67,21 +67,21 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_ORIGINS,
                 "Origin Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.INPUT_DESTS,
                 "Destination Points Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterVectorLayer(
                 self.INPUT_NETWORK,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -105,7 +105,7 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "Batch 3D Routes (LineStringZ)",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -134,7 +134,7 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.LineStringZ,
+            QgsWkbTypes.Type.LineStringZ,
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
@@ -205,7 +205,7 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
                     res.statistics.total_duration_min,
                     res.statistics.elevation_gain_m,
                 ])
-                sink.addFeature(out_f, QgsFeatureSink.FastInsert)
+                sink.addFeature(out_f, QgsFeatureSink.Flag.FastInsert)
 
             if count > 0:
                 feedback.setProgress(int(((i + 1) / count) * 100.0))

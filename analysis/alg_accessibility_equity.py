@@ -88,14 +88,14 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSource(
                 self.INPUT_DEMAND,
                 "Population Demand Zones (Points or Centroids)",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
             QgsProcessingParameterFeatureSource(
                 self.INPUT_FACILITIES,
                 "Service / Transit Supply Facilities Layer",
-                [QgsProcessing.TypeVectorPoint],
+                [QgsProcessing.SourceType.TypeVectorPoint],
             )
         )
         self.addParameter(
@@ -103,7 +103,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                 self.POPULATION_FIELD,
                 "Population field (demand zones)",
                 parentLayerParameterName=self.INPUT_DEMAND,
-                type=QgsProcessingParameterField.Numeric,
+                type=QgsProcessingParameterField.DataType.Numeric,
             )
         )
         self.addParameter(
@@ -111,14 +111,14 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                 self.CAPACITY_FIELD,
                 "Capacity field (facilities)",
                 parentLayerParameterName=self.INPUT_FACILITIES,
-                type=QgsProcessingParameterField.Numeric,
+                type=QgsProcessingParameterField.DataType.Numeric,
             )
         )
         self.addParameter(
             QgsProcessingParameterNumber(
                 self.CATCHMENT_RADIUS,
                 "Catchment Radius Buffer (meters)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=1500.0,
             )
         )
@@ -126,7 +126,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT_ZONES,
                 "Accessibility & Equity Analyzed Zones",
-                type=QgsProcessing.TypeVectorPoint,
+                type=QgsProcessing.SourceType.TypeVectorPoint,
             )
         )
 
@@ -157,7 +157,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT_ZONES,
             context,
             fields,
-            QgsWkbTypes.Point,
+            QgsWkbTypes.Type.Point,
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
@@ -221,7 +221,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                 z.equity_tier,
                 z.percentile_rank,
             ])
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

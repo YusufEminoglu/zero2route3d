@@ -73,7 +73,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.TIME_MINUTES,
                 "Travel Time Limit (Minutes)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=10.0,
                 minValue=1.0,
                 maxValue=120.0,
@@ -105,7 +105,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterVectorLayer(
                 self.NETWORK_LAYER,
                 "Road Network (Line Layer)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
                 optional=True,
             )
         )
@@ -113,7 +113,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.BUFFER_M,
                 "Corridor width either side of reachable streets (m)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=DEFAULT_BUFFER_M,
                 minValue=5.0,
                 maxValue=500.0,
@@ -123,7 +123,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "3D Isochrone Polygon",
-                type=QgsProcessing.TypeVectorPolygon,
+                type=QgsProcessing.SourceType.TypeVectorPolygon,
             )
         )
 
@@ -188,7 +188,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.MultiPolygon,
+            QgsWkbTypes.Type.MultiPolygon,
             crs_wgs84,
         )
 
@@ -225,7 +225,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             feat.setGeometry(geom)
             reach_km = math.sqrt(max(0.0, area_ha) * 10000.0 / math.pi) / 1000.0
             feat.setAttributes([profile.name, band.time_cutoff_min, round(area_ha, 2), round(reach_km, 2)])
-            sink.addFeature(feat, QgsFeatureSink.FastInsert)
+            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id

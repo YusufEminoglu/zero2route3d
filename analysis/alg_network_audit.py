@@ -66,7 +66,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterVectorLayer(
                 self.NETWORK,
                 "Road Network Layer",
-                types=[QgsProcessing.TypeVectorLine],
+                types=[QgsProcessing.SourceType.TypeVectorLine],
             )
         )
         self.profile_keys = list_profile_keys()
@@ -82,7 +82,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "Audited Network Segments",
-                type=QgsProcessing.TypeVectorLine,
+                type=QgsProcessing.SourceType.TypeVectorLine,
             )
         )
 
@@ -118,7 +118,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
             fields.append(make_field(name, kind))
 
         sink, dest_id = self.parameterAsSink(
-            parameters, self.OUTPUT, context, fields, QgsWkbTypes.LineStringZ, wgs84()
+            parameters, self.OUTPUT, context, fields, QgsWkbTypes.Type.LineStringZ, wgs84()
         )
         if sink is None:
             raise QgsProcessingException("Could not create the audited network output.")
@@ -146,7 +146,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
                     report.ready,
                 ]
             )
-            sink.addFeature(feature, QgsFeatureSink.FastInsert)
+            sink.addFeature(feature, QgsFeatureSink.Flag.FastInsert)
 
         feedback.pushInfo(
             f"{report.allowed_segments}/{report.segment_count} segments allowed; "

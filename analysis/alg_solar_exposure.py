@@ -87,14 +87,14 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterVectorLayer(
                 self.INPUT_ROUTE,
                 "3D Route Layer (LineStringZ)",
-                [QgsProcessing.TypeVectorLine],
+                [QgsProcessing.SourceType.TypeVectorLine],
             )
         )
         self.addParameter(
             QgsProcessingParameterNumber(
                 self.SOLAR_HOUR,
                 "Solar Hour of Day (06:00 to 20:00)",
-                type=QgsProcessingParameterNumber.Double,
+                type=QgsProcessingParameterNumber.Type.Double,
                 defaultValue=14.0,
             )
         )
@@ -102,7 +102,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterNumber(
                 self.DAY_OF_YEAR,
                 "Day of year (1-365; 172 = 21 June, 355 = 21 December)",
-                type=QgsProcessingParameterNumber.Integer,
+                type=QgsProcessingParameterNumber.Type.Integer,
                 defaultValue=172,
                 minValue=1,
                 maxValue=366,
@@ -112,7 +112,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterVectorLayer(
                 self.BUILDINGS,
                 "Building footprints (optional, for real shadows)",
-                [QgsProcessing.TypeVectorPolygon],
+                [QgsProcessing.SourceType.TypeVectorPolygon],
                 optional=True,
             )
         )
@@ -121,7 +121,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
                 self.HEIGHT_FIELD,
                 "Building height field in metres (optional)",
                 parentLayerParameterName=self.BUILDINGS,
-                type=QgsProcessingParameterField.Numeric,
+                type=QgsProcessingParameterField.DataType.Numeric,
                 optional=True,
             )
         )
@@ -129,7 +129,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsProcessingParameterFeatureSink(
                 self.OUTPUT,
                 "Solar Shade Exposure Summary",
-                type=QgsProcessing.TypeVector,
+                type=QgsProcessing.SourceType.TypeVector,
             )
         )
 
@@ -161,7 +161,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             self.OUTPUT,
             context,
             fields,
-            QgsWkbTypes.NoGeometry,
+            QgsWkbTypes.Type.NoGeometry,
             layer.sourceCrs(),
         )
 
@@ -184,7 +184,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             report.method,
             float(len(buildings)),
         ])
-        sink.addFeature(feat, QgsFeatureSink.FastInsert)
+        sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
 
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
