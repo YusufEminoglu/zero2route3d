@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.2.3] - 2026-11-13
+
+- Source code and issue tracker links (repository, tracker) now point to the public GitLab repository: https://gitlab.com/geophilo1/zero2route3d
+
 ## [1.2.2] - 2026-11-04
 
 - Qt6/QGIS 4 compatibility: enum references use fully scoped names (QGIS Hub Qt6 check clean); works unchanged on QGIS 3.28+; no behaviour change.
