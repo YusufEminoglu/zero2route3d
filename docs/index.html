@@ -24,7 +24,7 @@
         svg: { fontCache: 'global' }
       };
     </script>
-    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
 
     <style>
         :root {
@@ -1028,6 +1028,39 @@
             .btn { width: 100%; }
         }
     </style>
+<style id="mobile-guard">
+@media (max-width: 768px) {
+  img, video, canvas, iframe { max-width: 100%; height: auto; }
+  pre { max-width: 100%; overflow-x: auto; white-space: pre; }
+  code { overflow-wrap: anywhere; }
+  table { display: block; max-width: 100%; overflow-x: auto; }
+  aside, .sidebar, nav.sidebar { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }
+  main, article, section, .content, .main { min-width: 0; max-width: 100%; overflow-wrap: break-word; }
+  header nav ul, .nav-links, header .links, header .actions, header .buttons, .header-links, .hero-actions { flex-wrap: wrap; }
+  #print-pdf-btn, .print-pdf-btn, .pdf-btn { display: none !important; }
+}
+@media (max-width: 768px) {
+  mjx-container { max-width: 100%; }
+  mjx-container[display="true"] { display: block; overflow-x: auto; overflow-y: hidden; }
+  header div, header nav, .navbar, .nav-container { flex-wrap: wrap; }
+  header { max-width: 100%; }
+}
+@media (max-width: 768px) {
+  section:has(> [class^="glow"]) { overflow-x: clip; }
+  .arch { grid-template-columns: minmax(0, 1fr) !important; }
+  .arch-node { flex-wrap: wrap; max-width: 100%; box-sizing: border-box; }
+  .formula { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+  main p .katex { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
+}
+@media (max-width: 768px) {
+  [style*="grid-template-columns: 1fr 1fr"], [style*="grid-template-columns:1fr 1fr"], .lab-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .arch-bridge { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 768px) {
+  .changelog-wrapper, .footer-bottom, .footer-bottom > div { flex-wrap: wrap; min-width: 0; }
+  .changelog-entries, .changelog-entry { min-width: 0; overflow-wrap: anywhere; }
+}
+</style>
 </head>
 <body>
 
@@ -1050,7 +1083,7 @@
                 <li><a href="#algorithms">Algorithms</a></li>
                 <li><a href="#webgl">WebGL Studio</a></li>
                 <li><a href="#install">Install</a></li>
-                <li><a href="https://github.com/YusufEminoglu/zero2route3d" class="btn btn-primary" target="_blank">GitHub ↗</a></li>
+                <li><a href="https://gitlab.com/geophilo1/zero2route3d" class="btn btn-primary" target="_blank">GitLab ↗</a></li>
             </ul>
         </div>
     </nav>
@@ -1068,11 +1101,11 @@
                 Multi-profile 3D route planning with biomechanical kinematics, raster resistance surfaces, Pareto optimization, and WebGL 3D animation in the browser. From wheelchair-accessible paths to emergency evacuation — every route respects slope, heat, energy, and human limits.
             </p>
             <div class="hero-actions">
-                <a href="https://github.com/YusufEminoglu/zero2route3d/releases" class="btn btn-primary pulse-btn" target="_blank">
+                <a href="https://gitlab.com/geophilo1/zero2route3d/-/releases" class="btn btn-primary pulse-btn" target="_blank">
                     Install from Plugin Hub ⇓
                 </a>
-                <a href="https://github.com/YusufEminoglu/zero2route3d" class="btn btn-secondary" target="_blank">
-                    View on GitHub ★
+                <a href="https://gitlab.com/geophilo1/zero2route3d" class="btn btn-secondary" target="_blank">
+                    View on GitLab ★
                 </a>
                 <a href="#mcda-lab" class="btn btn-secondary">
                     Interactive Labs ⚡
@@ -1121,7 +1154,7 @@
                 <p><strong>02Route 3D</strong> bridges topological network analysis with physical terrain realities and urban microclimates. Traditional GIS shortest-path engines treat cities as flat planes, overlooking the punishing physiological impact of steep grades, extreme urban heat, and barrier-rich environments.</p>
                 <p>It brings academic rigor directly into QGIS. All sixteen analysis tools run from a docked Tools tab, while the plugin also offers a browser-based Three.js WebGL studio for an interactive 3D cockpit view, gait animation, and instant scorecards.</p>
                 <div class="author-buttons">
-                    <a href="https://github.com/YusufEminoglu" class="btn btn-secondary" target="_blank">👤 Geophilo</a>
+                    <a href="https://gitlab.com/geophilo1" class="btn btn-secondary" target="_blank">👤 Geophilo</a>
                     <a href="mailto:yusuf.eminoglu@deu.edu.tr" class="btn btn-secondary">✉ yusuf.eminoglu@deu.edu.tr</a>
                 </div>
             </div>
@@ -1962,18 +1995,18 @@
                 <div class="step-number">02</div>
                 <h3>Install from ZIP</h3>
                 <p>Download the latest release ZIP from the repository and install via QGIS Plugin Manager's "Install from ZIP" tab.</p>
-                <a href="https://github.com/YusufEminoglu/zero2route3d/releases" class="btn btn-secondary" style="margin-top:1rem; width:100%" target="_blank">Download Release ZIP ↗</a>
+                <a href="https://gitlab.com/geophilo1/zero2route3d/-/releases" class="btn btn-secondary" style="margin-top:1rem; width:100%" target="_blank">Download Release ZIP ↗</a>
             </div>
             <div class="glass-card install-step fade-up">
                 <div class="step-number">03</div>
                 <h3>Development Install</h3>
                 <p>Clone the repository directly into your active QGIS plugin folder for real-time development.</p>
-                <div class="code-block">git clone https://github.com/YusufEminoglu/zero2route3d.git</div>
+                <div class="code-block">git clone https://gitlab.com/geophilo1/zero2route3d.git</div>
             </div>
         </div>
         
         <div style="text-align: center; margin-top: 3rem;" class="fade-up">
-            <a href="https://github.com/YusufEminoglu/zero2route3d/releases" class="btn btn-primary pulse-btn" target="_blank">Open in QGIS Plugin Hub ⇓</a>
+            <a href="https://gitlab.com/geophilo1/zero2route3d/-/releases" class="btn btn-primary pulse-btn" target="_blank">Open in QGIS Plugin Hub ⇓</a>
         </div>
     </section>
 
@@ -2110,18 +2143,18 @@
                     <h4>Documentation</h4>
                     <ul class="footer-links">
                         <li><a href="MANUAL.html">Reference Manual</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/zero2route3d/releases">Releases</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/zero2route3d">GitHub Repository</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/zero2route3d/issues">Issues</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2route3d/-/releases">Releases</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2route3d">GitLab Repository</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2route3d/-/work_items">Issues</a></li>
                     </ul>
                 </div>
                 <div class="footer-col">
                     <h4>Ecosystem</h4>
                     <ul class="footer-links">
-                        <li><a href="https://github.com/YusufEminoglu/zero2cartolab">02CartoLab</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/zero2multimap">02Multimap</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/zero2truesize">02TrueSize</a></li>
-                        <li><a href="https://github.com/YusufEminoglu/PlanX">PlanX Studio</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2cartolab">02CartoLab</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2multimap">02Multimap</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/zero2truesize">02TrueSize</a></li>
+                        <li><a href="https://gitlab.com/geophilo1/planx">PlanX Studio</a></li>
                     </ul>
                 </div>
             </div>
