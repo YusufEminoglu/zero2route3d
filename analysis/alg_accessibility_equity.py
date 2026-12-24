@@ -1,6 +1,7 @@
 """Processing algorithm for Spatial Accessibility & Transport Equity Scorecard (E2SFCA)."""
 from __future__ import annotations
 
+import math
 from typing import Any, Dict
 
 from qgis.core import (
@@ -44,6 +45,11 @@ def _numeric_attribute(feature, field_name, label):
         raise QgsProcessingException(
             f"Feature {feature.id()} has no usable {label} value in field "
             f"'{field_name}' (found {value!r})."
+        )
+    if not math.isfinite(number):
+        raise QgsProcessingException(
+            f"Feature {feature.id()} has no usable {label} value in field "
+            f"'{field_name}' (found {number})."
         )
     if number < 0:
         raise QgsProcessingException(

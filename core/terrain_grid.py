@@ -9,7 +9,7 @@ hands the viewer the heights. Pure Python: the sampler is any callable.
 from __future__ import annotations
 
 import math
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 METRES_PER_DEGREE_LAT = 111_195.0
 # Below this share of real samples the grid is not sent; the viewer then shows
@@ -122,29 +122,47 @@ def _fill_gaps(values: List[Optional[float]], cols: int, rows: int) -> List[floa
     return [v if v is not None else fallback for v in grid]
 
 
-def slope_percent_rows(
-    heights: Sequence[Sequence[Optional[float]]],
+def slope_percent_grid(
+    heights: Any,
     dx_m: Sequence[float],
     dy_m: Sequence[float],
-) -> List[List[Optional[float]]]:
-    """Slope in percent of every cell of a height grid, from its neighbours left and right, above and below.
+    is_canceled: Optional[Callable[[], bool]] = None,
+) -> Any:
+    """Slope in percent of every cell of a height grid (2-D numpy array), or None when cancelled.
 
-    Central differences, one-sided along the outer edge. ``dx_m`` and ``dy_m`` are the cell width and
-    height in metres per row. None (no data) at an empty cell and beside one.
+    Central differences between the two neighbours in a row and in a column; where one of them is
+    outside the grid or has no height, the difference to the cell itself. NaN marks a cell without a
+    height, and one that has no neighbour at all along its row or its column. ``dx_m`` and ``dy_m``
+    are the cell width and height in metres per row.
     """
-    n_rows, n_cols = len(heights), len(heights[0])
-    slopes: List[List[Optional[float]]] = []
-    for r, line in enumerate(heights):
-        above, below = max(r - 1, 0), min(r + 1, n_rows - 1)
-        out: List[Optional[float]] = []
-        for c, here in enumerate(line):
-            left, right = max(c - 1, 0), min(c + 1, n_cols - 1)
-            around = (line[left], line[right], heights[above][c], heights[below][c])
-            if here is None or None in around:
-                out.append(None)
-                continue
-            across = (around[1] - around[0]) / ((right - left) * dx_m[r])
-            down = (around[3] - around[2]) / ((below - above) * dy_m[r])
-            out.append(100.0 * math.hypot(across, down))
-        slopes.append(out)
+    import numpy as np  # part of every QGIS installation; the rest of the module works without it
+
+    n_rows, n_cols = heights.shape
+    slopes = np.empty((n_rows, n_cols), dtype=np.float32)
+
+    def line(r: int) -> Any:
+        """Row r with an empty cell at each end; an infinite height is no height."""
+        cells = np.full(n_cols + 2, np.nan)
+        if 0 <= r < n_rows:
+            cells[1:-1] = heights[r]
+        cells[~np.isfinite(cells)] = np.nan
+        return cells
+
+    def gradient(before: Any, here: Any, after: Any, step_m: float) -> Any:
+        has_before, has_after = np.isfinite(before), np.isfinite(after)
+        rise = np.where(has_after, after, here) - np.where(has_before, before, here)
+        steps = has_before.astype(float) + has_after
+        steps[steps == 0] = np.nan
+        return rise / (steps * step_m)
+
+    above, here = line(-1), line(0)
+    for r in range(n_rows):
+        if is_canceled is not None and is_canceled():
+            return None
+        below = line(r + 1)
+        centre = here[1:-1]
+        across = gradient(here[:-2], centre, here[2:], dx_m[r])
+        down = gradient(above[1:-1], centre, below[1:-1], dy_m[r])
+        slopes[r] = np.where(np.isfinite(centre), 100.0 * np.hypot(across, down), np.nan)
+        above, here = here, below
     return slopes

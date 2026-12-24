@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from qgis.core import (
     Qgis,
@@ -22,7 +22,7 @@ from qgis.core import (
 )
 
 from ..core.ahp_engine import AHPEngine
-from ..core.terrain_grid import slope_percent_rows
+from ..core.terrain_grid import slope_percent_grid
 
 # Qgis.RasterBandStatistic arrived in QGIS 3.40; older releases only have the
 # QgsRasterBandStats flags.
@@ -36,8 +36,26 @@ else:
 _MIN_SLOPE_RANGE = 0.001
 
 
-def _slope_rows(layer, block) -> List[List[Optional[float]]]:
-    """Slope in percent of every DEM cell; the cell size is measured on the ellipsoid, row by row."""
+def _heights(block, width: int, height: int):
+    """Elevations of a raster block as a numpy array; NaN where the raster has no data."""
+    import numpy as np
+
+    # A block without a no-data value can still carry a mask, which is only readable cell by cell.
+    masked = not block.hasNoDataValue() and block.hasNoData()
+    no_data = block.noDataValue() if block.hasNoDataValue() else None
+    empty = [(r, c) for r in range(height) for c in range(width) if block.isNoData(r, c)] if masked else []
+    if not block.convert(Qgis.DataType.Float64):
+        raise QgsProcessingException("The elevation raster could not be read as numbers.")
+    heights = np.frombuffer(bytes(block.data()), dtype=np.float64).reshape(height, width).copy()
+    if no_data is not None:
+        heights[heights == no_data] = np.nan
+    for r, c in empty:
+        heights[r, c] = np.nan
+    return heights
+
+
+def _slope_grid(layer, block, feedback):
+    """Slope in percent of every DEM cell (None when cancelled); cell size on the ellipsoid, row by row."""
     width, height, extent = layer.width(), layer.height(), layer.extent()
     if width < 2 or height < 2:
         raise QgsProcessingException("The elevation raster needs at least 2 x 2 cells for a slope.")
@@ -53,11 +71,7 @@ def _slope_rows(layer, block) -> List[List[Optional[float]]]:
         dy_m.append(ruler.measureLine(QgsPointXY(x, y - cell_y / 2), QgsPointXY(x, y + cell_y / 2)))
     if not all(math.isfinite(v) and v > 0 for v in dx_m + dy_m):
         raise QgsProcessingException("The cell size of the elevation raster cannot be measured in metres.")
-    heights = [
-        [None if block.isNoData(row, col) else float(block.value(row, col)) for col in range(width)]
-        for row in range(height)
-    ]
-    return slope_percent_rows(heights, dx_m, dy_m)
+    return slope_percent_grid(_heights(block, width, height), dx_m, dy_m, feedback.isCanceled)
 
 
 class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
@@ -95,15 +109,16 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
     def shortHelpString(self) -> str:
         return (
             "Combines up to three real input rasters -- slope (computed from the elevation "
-            "model), land surface "
-            "temperature, and a vegetation index -- into a single normalized friction "
+            "model), land surface temperature, and a vegetation index -- into a single normalized friction "
             "surface ranging from 0.0 (easiest to traverse) to 1.0 (hardest).\n\n"
             "Criterion weights are entered on the Saaty 1-9 scale and resolved through "
             "an AHP pairwise matrix. The consistency ratio is reported in the log and "
             "the run is rejected when CR exceeds 0.10.\n\n"
             "At least one input raster is required. Only the supplied criteria "
             "contribute: a missing layer is dropped from the weighting rather than "
-            "replaced by an assumed value. All inputs must share the same CRS, extent "
+            "replaced by an assumed value. Cells without data, NaN included, are left out; "
+            "beside such a cell and along the edge the slope is taken to the one neighbour "
+            "that has a height. All inputs must share the same CRS, extent "
             "and pixel grid."
         )
 
@@ -208,7 +223,11 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
             for name, layer, _w in criteria
         }
         # The slope criterion is the slope, not the elevation: a flat plateau is easy to cross.
-        slopes = _slope_rows(dem, blocks["slope"]) if dem is not None else []
+        slopes = None
+        if dem is not None:
+            slopes = _slope_grid(dem, blocks["slope"], feedback)
+            if slopes is None:
+                return {}
 
         # Per-criterion min/max come from the real band statistics, so normalization
         # reflects the actual data instead of an assumed value range. This is what
@@ -216,8 +235,10 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
         ranges: Dict[str, Any] = {}
         for name, layer, _w in criteria:
             if name == "slope":
-                known = [v for line in slopes for v in line if v is not None]
-                lo, hi = (min(known), max(known)) if known else (0.0, 0.0)
+                known = slopes[slopes == slopes]  # without the empty cells (NaN)
+                if known.size == 0:
+                    raise QgsProcessingException("The elevation raster holds no usable heights.")
+                lo, hi = float(known.min()), float(known.max())
                 if hi - lo < _MIN_SLOPE_RANGE:
                     raise QgsProcessingException(
                         "The slope of the elevation raster is the same everywhere "
@@ -250,18 +271,20 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
         for row in range(height):
             if feedback.isCanceled():
                 break
+            slope_row = slopes[row].tolist() if slopes is not None else []
             for col in range(width):
                 total = 0.0
                 covered = 0.0
                 for name, _layer, _w in criteria:
                     block = blocks[name]
                     if name == "slope":
-                        cell = slopes[row][col]
+                        cell = slope_row[col]
                     elif block is None or block.isNoData(row, col):
                         cell = None
                     else:
                         cell = float(block.value(row, col))
-                    if cell is None:
+                    # A raster can hold NaN without declaring it as its no-data value.
+                    if cell is None or not math.isfinite(cell):
                         continue
                     lo, hi = ranges[name]
                     value = (cell - lo) / (hi - lo)
