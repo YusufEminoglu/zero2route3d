@@ -123,7 +123,7 @@ class Route2DCanvasAnimator(QObject):
         if not self.canvas:
             return
         with contextlib.suppress(Exception):
-            import sip
+            from qgis.PyQt import sip
             if sip.isdeleted(self.canvas):
                 return
 
@@ -197,7 +197,7 @@ class Route2DCanvasAnimator(QObject):
         if self.avatar_layer is None:
             return
         with contextlib.suppress(Exception):
-            import sip
+            from qgis.PyQt import sip
             if sip.isdeleted(self.avatar_layer) or not self.avatar_layer.isValid():
                 self.avatar_layer = None
                 return
@@ -216,7 +216,7 @@ class Route2DCanvasAnimator(QObject):
         self._avatar_feature_ids = []
         if layer is not None:
             with contextlib.suppress(Exception):
-                import sip
+                from qgis.PyQt import sip
                 if not sip.isdeleted(layer):
                     layer_id = layer.id()
                     QgsProject.instance().removeMapLayer(layer_id)
@@ -301,7 +301,7 @@ class Route2DCanvasAnimator(QObject):
         if not self.canvas or not self.avatars:
             return
         with contextlib.suppress(Exception):
-            import sip
+            from qgis.PyQt import sip
             if sip.isdeleted(self.canvas):
                 return
 
@@ -328,7 +328,7 @@ class Route2DCanvasAnimator(QObject):
 
             if self.avatar_layer is not None and idx < len(self._avatar_feature_ids):
                 with contextlib.suppress(Exception, RuntimeError):
-                    import sip
+                    from qgis.PyQt import sip
                     if not sip.isdeleted(self.avatar_layer):
                         feature_id = self._avatar_feature_ids[idx]
                         geometry = QgsGeometry.fromPointXY(QgsPointXY(lon, lat))
@@ -347,7 +347,7 @@ class Route2DCanvasAnimator(QObject):
 
         if self.avatar_layer is not None:
             with contextlib.suppress(Exception, RuntimeError):
-                import sip
+                from qgis.PyQt import sip
                 if not sip.isdeleted(self.avatar_layer):
                     self.avatar_layer.updateExtents()
                     self.avatar_layer.triggerRepaint()

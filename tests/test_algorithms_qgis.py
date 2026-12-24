@@ -556,8 +556,8 @@ def run():
               str(holed.count(-9999.0)))
         stopped = QgsProcessingFeedback()
         stopped.cancel()
-        dem = write_dem("cancel.tif", [])
-        friction(dem, stopped)
+        # Passed on directly: a raster layer kept in a variable to the end crashes the shutdown of QGIS 3.44.
+        friction(write_dem("cancel.tif", []), stopped)
         check("cost surface: a cancelled run stops at the slope and leaves no file",
               not os.path.exists(os.path.join(folder, "cancel.tif_out.tif")))
 

@@ -70,7 +70,7 @@ class RoutePointMapTool(QgsMapToolEmitPoint):
         if not self.canvas:
             return
         with contextlib.suppress(Exception):
-            import sip
+            from qgis.PyQt import sip
             if sip.isdeleted(self.canvas):
                 return
 
@@ -98,7 +98,7 @@ class RoutePointMapTool(QgsMapToolEmitPoint):
             with contextlib.suppress(Exception):
                 self.marker.hide()
             with contextlib.suppress(Exception):
-                import sip
+                from qgis.PyQt import sip
                 if not sip.isdeleted(self.marker):
                     sip.delete(self.marker)
             self.marker = None

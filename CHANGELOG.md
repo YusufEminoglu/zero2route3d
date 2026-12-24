@@ -22,6 +22,7 @@ Results change: compute a study again before comparing it with one made by an ea
   empty value; it set every score to 0.
 - Cue sheet and the moving marker on the map: directions use ground bearings, so they are no longer distorted
   away from the equator (at 60 N a left turn of 61 degrees was given as 42).
+- QGIS 4: the moving marker follows the route; the sip module was not found there, so it stayed at the start.
 - Evacuation: the straight way between a point and the streets is measured and reported. A muster point more than
   100 m from the streets of its route is used only when no other can be reached, and the result then carries a
   warning, because a river or a railway may lie between; it used to be drawn across without a word.
