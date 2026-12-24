@@ -70,6 +70,17 @@ def check(writer, error, ok) -> None:
     ok("sink: a fid that the file has given away is replaced", [r[1:3] for r in got] == [r[1:] for r in rows]
        and len(lines) == 1, (got, lines))
 
+    rows = [[i // 2 + 1, i * 0.5, i] for i in range(1200)]      # two merged layers: every fid twice
+    file, by_file = run(rows, False)
+    got, lines = run(rows)
+    ok("sink: with every fid twice, the same table and message as in a GeoPackage file",
+       got == file and lines == by_file and [r[1:3] for r in got] == [r[1:] for r in rows], (len(got), lines, by_file))
+    rows = [[-5, 1.0, 1], [None, 2.0, 2], [1, 3.0, 3], [9, 4.0, 4], [None, 5.0, 5], [10, 6.0, 6], [2, 7.0, 7], [0, 8.0, 8]]
+    file, by_file = run(rows, False)
+    got, lines = run(rows)
+    ok("sink: negative, missing and taken keys as in a GeoPackage file", got == file and lines == by_file,
+       (got, file, lines, by_file))
+
     size, many = getattr(writer, "_BatchWriter", None), [[i, 1.0, i] for i in range(1, 4502)]
     many[4400][0] = 7
     got, lines = run(many)

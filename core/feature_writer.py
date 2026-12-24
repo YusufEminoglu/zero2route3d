@@ -106,7 +106,7 @@ class _BatchWriter(FeatureWriter):
         self.batch, self.size = [], 0
         names = [f.name().lower() for f in fields]
         self.key = names.index("fid") if geopackage and "fid" in names else -1
-        self.keys = set()
+        self.keys, self.top = set(), 0
 
     def _write(self, feats) -> bool:
         ok = True
@@ -116,18 +116,27 @@ class _BatchWriter(FeatureWriter):
 
     def store(self, feat) -> None:
         feat = QgsFeature(feat)
-        if self.key >= 0:       # a key used twice is common after merging layers: cleared before it costs a batch
-            key = feat.attribute(self.key)
-            if not _is_null(key) and key in self.keys:
-                feat.setAttribute(self.key, None)
-                name = self.fields.at(self.key).name()
-                self.emptied[name] = self.emptied.get(name, 0) + 1
-            elif not _is_null(key):
-                self.keys.add(key)
+        if self.key >= 0:
+            self._check_key(feat)
         self.batch.append(feat)
         self.size += feat.approximateMemoryUsage()
         if len(self.batch) >= self.COUNT or self.size >= self.BYTES:
             self._next_batch()
+
+    def _check_key(self, feat) -> None:
+        """Clear a key that is taken, before it costs a batch: common after merging layers. A feature without a key
+        gets the highest number so far plus one from the file, and that one is taken then, too."""
+        key = feat.attribute(self.key)
+        if isinstance(key, int) and key in self.keys:
+            feat.setAttribute(self.key, None)
+            name = self.fields.at(self.key).name()
+            self.emptied[name] = self.emptied.get(name, 0) + 1
+            key = None
+        if _is_null(key):
+            key = self.top + 1
+        if isinstance(key, int):
+            self.keys.add(key)
+            self.top = max(self.top, key)
 
     def _next_batch(self) -> None:
         feats, self.batch, self.size = self.batch, [], 0
