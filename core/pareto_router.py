@@ -13,7 +13,7 @@ from __future__ import annotations
 import heapq
 import math
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .environmental_raster import EnvironmentalSurfaceSampler
 from .kinematics import (
@@ -244,6 +244,14 @@ class ParetoMultiObjectiveRouter:
             energy_kcal=kcal,
         )
 
+    def _road_attributes(self, path_nodes: Sequence[int]) -> List[Dict[str, Any]]:
+        """Road class, lanes and posted limit of each edge of a path, for its travel time."""
+        found: List[Dict[str, Any]] = []
+        for u, v in zip(path_nodes, path_nodes[1:]):
+            meta = next((m for w, _length, _slope, m in self.adj.get(u, []) if w == v), {})
+            found.append({key: meta.get(key) for key in ("hierarchy", "lanes", "maxspeed_kmh")})
+        return found
+
     def solve_pareto_frontier(
         self,
         start_node: int,
@@ -435,7 +443,7 @@ class ParetoMultiObjectiveRouter:
             seen_paths.add(path_nodes)
 
             coords = [self.nodes[nid] for nid in path_nodes]
-            stats = compute_route_statistics(coords, profile)
+            stats = compute_route_statistics(coords, profile, segment_metadata=self._road_attributes(path_nodes))
 
             radar = {
                 "speed_score": round(1.0 - (cost_vec.time_s - min_t) / max(1.0, max_t - min_t), 2),

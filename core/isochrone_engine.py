@@ -117,10 +117,9 @@ class IsochroneEngine3D:
             if t_curr > max_cutoff_s:
                 continue
 
+            # Neighbours that are already settled are kept in usable_edges: a street
+            # whose far end was reached first is also entered from this end.
             for v, seg_len, slope_pct, meta in self.engine.adj.get(u, []):
-                if v in visited:
-                    continue
-
                 access_decision = evaluate_edge_access(profile, meta)
                 if not access_decision.allowed:
                     continue
@@ -186,7 +185,7 @@ class IsochroneEngine3D:
         min_times: Dict[int, float],
         cutoff_s: float,
     ) -> List[Segment]:
-        """Street pieces reachable within cutoff_s, deduplicated by direction."""
+        """Street pieces reachable within cutoff_s, from either end of each street."""
         nodes = self.engine.nodes
         pieces: Dict[Tuple[int, int], float] = {}
         for u, v, edge_time in usable_edges:
@@ -199,9 +198,12 @@ class IsochroneEngine3D:
                 pieces[key] = fraction
         segments: List[Segment] = []
         for (u, v), fraction in pieces.items():
-            # A street reached completely from its other end is drawn once.
-            if fraction >= 1.0 and pieces.get((v, u), 0.0) >= 1.0 and v < u:
-                continue
+            # Two pieces that meet or overlap are the whole street, drawn once.
+            other = pieces.get((v, u), 0.0)
+            if fraction + other >= 1.0 and other > 0.0:
+                if (fraction, u) < (other, v):
+                    continue
+                fraction = 1.0
             a = nodes[u]
             b = nodes[v]
             end = (a[0] + (b[0] - a[0]) * fraction, a[1] + (b[1] - a[1]) * fraction)

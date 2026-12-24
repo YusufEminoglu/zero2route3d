@@ -178,7 +178,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                     name=f"Zone_{f.id()}",
                     lon=p.x(),
                     lat=p.y(),
-                    population=max(1.0, pop),
+                    population=pop,
                 )
             )
 
@@ -194,7 +194,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                     name=f"Fac_{f.id()}",
                     lon=p.x(),
                     lat=p.y(),
-                    capacity=max(1.0, cap),
+                    capacity=cap,
                 )
             )
 

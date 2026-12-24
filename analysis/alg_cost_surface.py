@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from qgis.core import (
     Qgis,
+    QgsCoordinateTransformContext,
+    QgsDistanceArea,
+    QgsPointXY,
     QgsProcessingAlgorithm,
     QgsProcessingContext,
     QgsProcessingException,
@@ -19,6 +22,7 @@ from qgis.core import (
 )
 
 from ..core.ahp_engine import AHPEngine
+from ..core.terrain_grid import slope_percent_rows
 
 # Qgis.RasterBandStatistic arrived in QGIS 3.40; older releases only have the
 # QgsRasterBandStats flags.
@@ -26,6 +30,34 @@ if hasattr(Qgis, "RasterBandStatistic"):
     _MIN_MAX_STATS = Qgis.RasterBandStatistic.Min | Qgis.RasterBandStatistic.Max
 else:
     _MIN_MAX_STATS = QgsRasterBandStats.Stats.Min | QgsRasterBandStats.Stats.Max
+
+
+# A slope range below this many percentage points is rounding of the elevations (32-bit floats).
+_MIN_SLOPE_RANGE = 0.001
+
+
+def _slope_rows(layer, block) -> List[List[Optional[float]]]:
+    """Slope in percent of every DEM cell; the cell size is measured on the ellipsoid, row by row."""
+    width, height, extent = layer.width(), layer.height(), layer.extent()
+    if width < 2 or height < 2:
+        raise QgsProcessingException("The elevation raster needs at least 2 x 2 cells for a slope.")
+    cell_x, cell_y = extent.width() / width, extent.height() / height
+    ruler = QgsDistanceArea()
+    ruler.setSourceCrs(layer.crs(), QgsCoordinateTransformContext())
+    ruler.setEllipsoid(layer.crs().ellipsoidAcronym() or "NONE")
+    x = extent.center().x()
+    dx_m, dy_m = [], []
+    for row in range(height):
+        y = extent.yMaximum() - (row + 0.5) * cell_y
+        dx_m.append(ruler.measureLine(QgsPointXY(x - cell_x / 2, y), QgsPointXY(x + cell_x / 2, y)))
+        dy_m.append(ruler.measureLine(QgsPointXY(x, y - cell_y / 2), QgsPointXY(x, y + cell_y / 2)))
+    if not all(math.isfinite(v) and v > 0 for v in dx_m + dy_m):
+        raise QgsProcessingException("The cell size of the elevation raster cannot be measured in metres.")
+    heights = [
+        [None if block.isNoData(row, col) else float(block.value(row, col)) for col in range(width)]
+        for row in range(height)
+    ]
+    return slope_percent_rows(heights, dx_m, dy_m)
 
 
 class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
@@ -62,7 +94,8 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self) -> str:
         return (
-            "Combines up to three real input rasters -- elevation, land surface "
+            "Combines up to three real input rasters -- slope (computed from the elevation "
+            "model), land surface "
             "temperature, and a vegetation index -- into a single normalized friction "
             "surface ranging from 0.0 (easiest to traverse) to 1.0 (hardest).\n\n"
             "Criterion weights are entered on the Saaty 1-9 scale and resolved through "
@@ -170,11 +203,29 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
 
         weights = self._ahp_weights([(name, w) for name, _layer, w in criteria], feedback)
 
+        blocks = {
+            name: layer.dataProvider().block(1, extent, width, height)
+            for name, layer, _w in criteria
+        }
+        # The slope criterion is the slope, not the elevation: a flat plateau is easy to cross.
+        slopes = _slope_rows(dem, blocks["slope"]) if dem is not None else []
+
         # Per-criterion min/max come from the real band statistics, so normalization
         # reflects the actual data instead of an assumed value range. This is what
         # made a Kelvin or scaled-integer raster clamp to 1.0 everywhere before.
         ranges: Dict[str, Any] = {}
         for name, layer, _w in criteria:
+            if name == "slope":
+                known = [v for line in slopes for v in line if v is not None]
+                lo, hi = (min(known), max(known)) if known else (0.0, 0.0)
+                if hi - lo < _MIN_SLOPE_RANGE:
+                    raise QgsProcessingException(
+                        "The slope of the elevation raster is the same everywhere "
+                        "({0:.2f}%), so it cannot rank the cells. Leave the DEM out to "
+                        "combine the other criteria.".format(lo)
+                    )
+                ranges[name] = (lo, hi)
+                continue
             stats = layer.dataProvider().bandStatistics(1, _MIN_MAX_STATS)
             lo, hi = float(stats.minimumValue), float(stats.maximumValue)
             if not math.isfinite(lo) or not math.isfinite(hi) or hi <= lo:
@@ -195,11 +246,6 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
             )
         provider.setNoDataValue(1, -9999.0)
 
-        blocks = {
-            name: layer.dataProvider().block(1, extent, width, height)
-            for name, layer, _w in criteria
-        }
-
         out_block = QgsRasterBlock(Qgis.DataType.Float32, width, 1)
         for row in range(height):
             if feedback.isCanceled():
@@ -209,10 +255,16 @@ class MultiCriteriaCostSurfaceAlgorithm(QgsProcessingAlgorithm):
                 covered = 0.0
                 for name, _layer, _w in criteria:
                     block = blocks[name]
-                    if block is None or block.isNoData(row, col):
+                    if name == "slope":
+                        cell = slopes[row][col]
+                    elif block is None or block.isNoData(row, col):
+                        cell = None
+                    else:
+                        cell = float(block.value(row, col))
+                    if cell is None:
                         continue
                     lo, hi = ranges[name]
-                    value = (float(block.value(row, col)) - lo) / (hi - lo)
+                    value = (cell - lo) / (hi - lo)
                     value = max(0.0, min(1.0, value))
                     # Vegetation lowers friction; slope and heat raise it.
                     if name == "green":

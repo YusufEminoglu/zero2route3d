@@ -6,7 +6,7 @@ import http.client
 import json
 import math
 from dataclasses import dataclass
-from typing import List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 USER_AGENT = "02Route3D-QGIS-Plugin/0.1.0 (https://github.com/YusufEminoglu/zero2route3d)"
 DEFAULT_TIMEOUT_S = 30
@@ -62,6 +62,51 @@ class OsmPark:
     polygon: List[Tuple[float, float]]  # [(lon, lat), ...]
     park_type: str = "park"
     name: str = ""
+
+
+def _ring_coordinates(points: Any) -> List[Tuple[float, float]]:
+    """(lon, lat) pairs of an Overpass geometry, without unreadable points."""
+    coords: List[Tuple[float, float]] = []
+    for pt in points or []:
+        try:
+            lon_val = float(pt["lon"])
+            lat_val = float(pt["lat"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if math.isfinite(lon_val) and math.isfinite(lat_val):
+            coords.append((lon_val, lat_val))
+    return coords
+
+
+def _outer_rings(relation: Dict[str, Any], skip_ways: Any = ()) -> List[List[Tuple[float, float]]]:
+    """Closed outer rings of a multipolygon relation, joined end to end from its member ways.
+
+    Overpass gives a relation no geometry of its own, only one per member. ``skip_ways`` are the ids
+    of ways that are buildings themselves. Inner rings (courtyards) have no place in OsmBuilding.
+    """
+    lines = []
+    for member in relation.get("members") or []:
+        if member.get("type") != "way" or member.get("role") not in ("outer", "outline", "", None):
+            continue
+        if member.get("ref") in skip_ways:
+            continue
+        line = _ring_coordinates(member.get("geometry"))
+        if len(line) >= 2:
+            lines.append(line)
+    rings = []
+    while lines:
+        ring = lines.pop(0)
+        while ring[0] != ring[-1]:
+            for i, line in enumerate(lines):
+                if line[0] == ring[-1] or line[-1] == ring[-1]:
+                    ring = ring + (line if line[0] == ring[-1] else line[::-1])[1:]
+                    del lines[i]
+                    break
+            else:
+                break
+        if len(ring) >= 4 and ring[0] == ring[-1]:
+            rings.append(ring)
+    return rings
 
 
 class OsmDataFetcher:
@@ -140,6 +185,10 @@ class OsmDataFetcher:
                     raw_bytes = resp.read()
                     data = json.loads(raw_bytes.decode("utf-8"))
 
+                    building_ways = {
+                        e.get("id") for e in data.get("elements", [])
+                        if e.get("type") == "way" and "building" in (e.get("tags") or {})
+                    }
                     for elem in data.get("elements", []):
                         tags = elem.get("tags", {})
                         elem_id = str(elem.get("id", ""))
@@ -171,18 +220,14 @@ class OsmDataFetcher:
 
                         # 2. Real Buildings
                         elif "building" in tags:
-                            geom = elem.get("geometry", [])
-                            coords = []
-                            for pt in geom:
-                                try:
-                                    lon_val = float(pt["lon"])
-                                    lat_val = float(pt["lat"])
-                                    if math.isfinite(lon_val) and math.isfinite(lat_val):
-                                        coords.append((lon_val, lat_val))
-                                except (KeyError, ValueError, TypeError):
-                                    continue
+                            if elem_type == "relation":
+                                rings = _outer_rings(elem, building_ways)
+                            else:
+                                rings = [_ring_coordinates(elem.get("geometry"))]
 
-                            if len(coords) >= 3:
+                            for part, coords in enumerate(rings):
+                                if len(coords) < 3:
+                                    continue
                                 levels = 4
                                 height_m = 12.0
                                 estimated = "building:levels" not in tags and "height" not in tags
@@ -198,7 +243,7 @@ class OsmDataFetcher:
 
                                 buildings.append(
                                     OsmBuilding(
-                                        building_id=elem_id,
+                                        building_id=elem_id if part == 0 else f"{elem_id}_{part}",
                                         polygon=coords,
                                         height_m=height_m,
                                         levels=levels,

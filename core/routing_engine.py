@@ -1154,6 +1154,7 @@ class RoutingEngine3D:
                             "lanes": edge_meta.get("lanes"),
                             "street_name": edge_meta.get("name"),
                             "surface": edge_meta.get("surface"),
+                            "maxspeed_kmh": edge_meta.get("maxspeed_kmh"),
                         }
                         found_any = True
                         break
@@ -1313,7 +1314,9 @@ class RoutingEngine3D:
                 penalty_factor=ALTERNATIVE_PENALTY,
             )
             if alt_matched and len(alt_coords) > 2 and _distinct_route(all_coords, alt_coords):
-                alt_stats = compute_route_statistics(alt_coords, profile)
+                alt_stats = compute_route_statistics(
+                    alt_coords, profile, segment_metadata=self._segment_metadata_for(alt_coords)
+                )
                 alternatives.append(
                     {
                         "name": "Alternative Route",

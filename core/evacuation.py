@@ -9,6 +9,13 @@ from .kinematics import haversine_distance_2d
 from .routing_engine import RouteResult3D, RoutingEngine3D, Waypoint
 
 
+# The engine may snap both route points to a street network farther away than the street
+# next to them, so that they share one; the walk to it is then drawn straight across whatever
+# lies between (a river, a railway). Up to this many metres it is taken as a flaw of the map
+# (the same reach as the street corridor of the isochrones), beyond it as a missing link.
+MAX_GAP_M = 50.0
+
+
 class EvacuationRoutingError(ValueError):
     """Raised when an evacuation request has no valid destination or route."""
 
@@ -70,12 +77,17 @@ class EvacuationRouter:
         if not muster_points:
             raise EvacuationRoutingError("At least one muster point is required for evacuation routing.")
 
+        gaps: List[float] = []
         best_plan: Optional[EvacuationPlan] = None
         min_risk_cost = float("inf")
 
         for muster in muster_points:
             res = self.engine.calculate_route([origin, muster], profile_key=profile_key, compute_alternatives=False)
             if not res.coordinates_3d or not res.is_network_matched:
+                continue
+            gap = self._gap_m(origin, muster, res)
+            if gap > MAX_GAP_M:
+                gaps.append(gap)
                 continue
 
             # Evaluate distance to hazards along the computed path
@@ -101,6 +113,23 @@ class EvacuationRouter:
                     risk_score=risk_penalty,
                 )
 
+        if best_plan is None and gaps:
+            raise EvacuationRoutingError(
+                "No connected evacuation route was found: the streets at the origin and at the muster "
+                f"points are not joined, the nearest link would cross a gap of {min(gaps):.0f} m."
+            )
         if best_plan is None:
             raise EvacuationRoutingError("No connected evacuation route was found to any muster point.")
         return best_plan
+
+    def _gap_m(self, origin: Waypoint, muster: Waypoint, res: RouteResult3D) -> float:
+        """Metres a route walks off the streets beyond the way to the street nearest to its ends."""
+        legs = res.routing_diagnostics.get("segments") or [{}]
+        gap = 0.0
+        for point, snap_m in ((origin, legs[0].get("start_snap_m")), (muster, legs[-1].get("end_snap_m"))):
+            node = self.engine.find_nearest_node(
+                (point.lon, point.lat), max_search_radius_m=self.engine.max_snap_distance_m
+            )
+            if node is not None and snap_m is not None:
+                gap = max(gap, snap_m - haversine_distance_2d((point.lon, point.lat), self.engine.nodes[node]))
+        return gap

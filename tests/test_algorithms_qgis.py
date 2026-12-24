@@ -466,7 +466,7 @@ def run():
         srs.ImportFromEPSG(4326)
         ds.SetProjection(srs.ExportToWkt())
         band = ds.GetRasterBand(1)
-        band.WriteRaster(0, 0, 20, 20, struct.pack("400f", *[float(10 + (i % 20) * 3 + (i // 20)) for i in range(400)]))
+        band.WriteRaster(0, 0, 20, 20, struct.pack("400f", *[float(10 + (i % 20) ** 2 + (i // 20)) for i in range(400)]))
         band.FlushCache()
         ds = None
         out_path = os.path.join(folder, "friction.tif")
@@ -483,6 +483,58 @@ def run():
         check("cost surface writes a 0..1 friction raster",
               ok and values and all(0.0 <= v <= 1.0 for v in values) and max(values) > min(values),
               f"ok={ok} range=({min(values) if values else None}, {max(values) if values else None}) {errs.errors[:1]}")
+
+        # A flat plateau at 100 m beside a 50 % ramp down to 50 m: the ramp is hard, the plateau easy.
+        # The criterion used to be the elevation itself, which gave the plateau 1.0.
+        plateau_path = os.path.join(folder, "plateau.tif")
+        ds = driver.Create(plateau_path, 20, 4, 1, gdal.GDT_Float32)
+        ds.SetGeoTransform((500000.0, 10.0, 0, 4250000.0, 0, -10.0))
+        srs.ImportFromEPSG(32635)
+        ds.SetProjection(srs.ExportToWkt())
+        row = [100.0] * 10 + [100.0 - 5.0 * k for k in range(1, 11)]
+        ds.GetRasterBand(1).WriteRaster(0, 0, 20, 4, struct.pack("80f", *(row * 4)))
+        ds = None
+        out_path = os.path.join(folder, "plateau_friction.tif")
+        errs = ErrorFeedback()
+        _res, ok = cost_alg.run({
+            "INPUT_DEM": QgsRasterLayer(plateau_path, "plateau"), "OUTPUT": out_path,
+        }, ctx, errs)
+        line = ()
+        if ok and os.path.exists(out_path):
+            out = gdal.Open(out_path)
+            line = struct.unpack("20f", out.GetRasterBand(1).ReadRaster(0, 1, 20, 1, buf_type=gdal.GDT_Float32))
+            out = None
+        check("cost surface: friction follows the slope, not the elevation",
+              len(line) == 20 and max(line[:9]) < 1e-6 and min(line[10:]) > 0.999 and abs(line[9] - 0.5) < 1e-3,
+              f"ok={ok} {[round(v, 3) for v in line]} {errs.errors[:1]}")
+
+    # ---- 14. An empty zone and a closed facility count as 0, not as 1.
+    equity_alg = algs.get("accessibility_equity_scorecard")
+    if equity_alg is not None:
+        def points(field, rows):
+            layer = QgsVectorLayer(f"Point?crs=EPSG:4326&field={field}:double", field, "memory")
+            feats = []
+            for lon, value in rows:
+                feature = QgsFeature(layer.fields())
+                feature.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, 38.4)))
+                feature.setAttributes([value])
+                feats.append(feature)
+            layer.dataProvider().addFeatures(feats)
+            layer.updateExtents()
+            return layer
+
+        # Two zones and the only open facility share one point; the 8 places are for the 4 people: 2.0 each.
+        equity_alg.initAlgorithm({})
+        res, ok = equity_alg.run({
+            "INPUT_DEMAND": points("pop", [(27.0, 4.0), (27.0, 0.0)]),
+            "INPUT_FACILITIES": points("cap", [(27.0, 8.0), (27.0, 0.0)]),
+            "POPULATION_FIELD": "pop", "CAPACITY_FIELD": "cap", "CATCHMENT_RADIUS": 1000.0,
+            "OUTPUT_ZONES": "memory:",
+        }, ctx, ErrorFeedback())
+        zones = ctx.getMapLayer(res["OUTPUT_ZONES"]) if ok else None
+        scores = [f["acc_score"] for f in zones.getFeatures()] if zones is not None else []
+        check("equity: population 0 and capacity 0 stay 0",
+              len(scores) == 2 and all(abs(s - 2.0) < 1e-9 for s in scores), str(scores))
 
     print()
     failed = [r for r in RESULTS if not r[1]]

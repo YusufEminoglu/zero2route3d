@@ -2275,5 +2275,153 @@ class ScenarioIoTests(unittest.TestCase):
         self.assertNotIn(("adult", "climb_m"), rows)
 
 
+class CorrectedNumbersTests(unittest.TestCase):
+    """Hand-computed cases for results that used to be wrong."""
+
+    @staticmethod
+    def _metres(points, lon0=27.0, lat0=38.4):
+        kx = 111_195.0 * math.cos(math.radians(lat0))
+        return [(lon0 + x / kx, lat0 + y / 111_195.0, 0.0) for x, y in points]
+
+    @staticmethod
+    def _street(a, b, **attributes) -> RoadSegment:
+        return RoadSegment(p1=a, p2=b, length_m=haversine_distance_2d(a, b), **attributes)
+
+    def test_car_time_respects_the_posted_limit(self) -> None:
+        # 1 km of primary road with a 30 km/h limit: 120 s, whatever the road class allows.
+        a, b = self._metres([(0, 0), (1000, 0)])
+        engine = RoutingEngine3D()
+        engine.build_graph([self._street(a, b, highway_type="primary", hierarchy_rank=2, maxspeed_kmh=30.0)])
+        result = engine.calculate_route([Waypoint(a[0], a[1]), Waypoint(b[0], b[1])], profile_key="car")
+        self.assertAlmostEqual(result.statistics.total_duration_s, 120.0, delta=0.5)
+        frontier = ParetoMultiObjectiveRouter(engine.nodes, engine.adj, EnvironmentalSurfaceSampler())
+        nodes = list(engine.nodes)
+        solution = frontier.solve_pareto_frontier(nodes[0], nodes[1], profile_key="car").solutions[0]
+        self.assertAlmostEqual(solution.statistics.total_duration_s, 120.0, delta=0.5)
+
+    @staticmethod
+    def _scorecard(zones, facilities):
+        near = {(z[0], f[0]) for z in zones for f in facilities if z[0] == f[0]}
+        return AccessibilityEquityEngine(1000.0).compute_e2sfca(
+            [ZoneAccessibilityRecord(str(k), "", float(k), 0.0, pop) for k, pop in zones],
+            [SupplyFacility(str(k), "", float(k), 0.0, cap) for k, cap in facilities],
+            distance_func=lambda p, q: 0.0 if p[0] == q[0] and (p[0], q[0]) in near else 5000.0,
+        )
+
+    def test_palma_ratio_splits_the_zone_on_the_line(self) -> None:
+        # 50 people with access 1 and 50 with access 3: bottom 40 hold 40, top 10 hold 30.
+        result = self._scorecard([(1, 50.0), (2, 50.0)], [(1, 50.0), (2, 150.0)])
+        self.assertEqual([z.accessibility_score for z in result.zones], [1.0, 3.0])
+        self.assertAlmostEqual(result.palma_ratio, 0.75)
+
+    def test_palma_ratio_has_no_value_when_the_bottom_reaches_nothing(self) -> None:
+        result = self._scorecard([(1, 50.0), (2, 50.0)], [(2, 150.0)])
+        self.assertIsNone(result.palma_ratio)
+        self.assertIsNone(result.to_dict()["palma_ratio"])
+
+    def test_street_a_hundred_degrees_from_the_sun_is_across_it(self) -> None:
+        from zero2route3d.core.solar_shadow import calculate_solar_position, compute_shade_exposure_along_route
+
+        # Low winter sun: only streets more than 48.6 degrees from it are shaded (0.6 sin > 0.45).
+        sun = calculate_solar_position(38.4, solar_hour=15.0, day_of_year=355)
+        for apart, shaded in ((10.0, 0.0), (80.0, 100.0), (100.0, 100.0), (170.0, 0.0), (260.0, 100.0)):
+            bearing = math.radians(sun.azimuth_deg + apart)
+            street = self._metres([(0, 0), (100 * math.sin(bearing), 100 * math.cos(bearing))])
+            report = compute_shade_exposure_along_route(street, solar_hour=15.0, day_of_year=355)
+            self.assertAlmostEqual(report.shaded_pct, shaded, msg=f"{apart} degrees from the sun")
+
+    def test_street_cut_by_the_limit_is_reached_from_both_ends(self) -> None:
+        # Triangle O-A 600 m, O-B 700 m, A-B 1000 m; 800 m of walking reaches 200 m of A-B from A
+        # and 100 m from B: 1600 m in all.
+        o, a, b = self._metres([(0, 0), (600, 0), (-125, math.sqrt(700**2 - 125**2))])
+        engine = RoutingEngine3D()
+        engine.build_graph([self._street(o, a), self._street(o, b), self._street(a, b)])
+        per_metre = get_profile("adult").travel_time_seconds(1000.0) / 1000.0
+        catchment = IsochroneEngine3D(engine)
+        origin = Waypoint(o[0], o[1])
+        bands = catchment.compute_isochrones(
+            origin, time_intervals_min=(800 * per_metre / 60, 1400 * per_metre / 60)
+        ).bands
+        reached = [sum(haversine_distance_2d(p, q) for p, q in band.reached_segments) for band in bands]
+        self.assertAlmostEqual(reached[0], 1600.0, delta=5.0)
+        # 800 m from A and 700 m from B overlap: the whole street, once.
+        self.assertAlmostEqual(reached[1], 2300.0, delta=5.0)
+        self.assertEqual(len(bands[1].reached_segments), 3)
+
+    def test_turn_direction_uses_ground_bearings(self) -> None:
+        from zero2route3d.core.profile_stats import compute_turn_angle_and_direction
+
+        # 60 N: a degree of longitude is half a degree of latitude. East, then 0.01 E and 0.009 N:
+        # the new bearing is atan(0.005 / 0.009) = 29.1 degrees, a turn of 60.9 to the left.
+        angle, direction = compute_turn_angle_and_direction((10.0, 60.0), (10.01, 60.0), (10.02, 60.009))
+        self.assertAlmostEqual(angle, -60.9, delta=0.1)
+        self.assertEqual(direction, "left")
+
+    def test_evacuation_does_not_cross_a_gap_between_streets(self) -> None:
+        # Two parallel banks 300 m apart, no bridge; the origin is on the south bank.
+        s0, s1, n0, n1 = self._metres([(0, 0), (800, 0), (0, 300), (800, 300)])
+        engine = RoutingEngine3D()
+        engine.build_graph([self._street(s0, s1), self._street(n0, n1)])
+        router = EvacuationRouter(engine)
+        origin = Waypoint(s0[0], s0[1], name="Origin")
+        across = Waypoint(n0[0], n0[1], name="North bank")
+        along = Waypoint(s1[0], s1[1], name="South bank")
+        with self.assertRaisesRegex(EvacuationRoutingError, "gap of 300 m"):
+            router.calculate_evacuation_route(origin, [Waypoint(n1[0], n1[1], name="North end")])
+        plan = router.calculate_evacuation_route(origin, [across, along])
+        self.assertEqual(plan.muster_point.name, "South bank")
+        # A 30 m break in the drawn network is still walked over.
+        e0, e1 = self._metres([(830, 0), (1600, 0)])
+        engine.build_graph([self._street(s0, s1), self._street(e0, e1)])
+        short = EvacuationRouter(engine).calculate_evacuation_route(
+            Waypoint(s1[0], s1[1]), [Waypoint(e1[0], e1[1], name="East")]
+        )
+        self.assertEqual(short.muster_point.name, "East")
+
+    def test_building_relations_become_buildings(self) -> None:
+        import json
+        from unittest import mock
+
+        from zero2route3d.core import osm_downloader
+
+        def way(ref, role, *points):
+            return {"type": "way", "ref": ref, "role": role, "geometry": [{"lon": x, "lat": y} for x, y in points]}
+
+        # A block whose outline is two ways (the second drawn backwards) round a courtyard, a second
+        # block of its own, and a third that is already tagged as a building way.
+        square = [{"lon": x, "lat": y} for x, y in ((9, 0), (10, 0), (10, 1), (9, 0))]
+        payload = {"elements": [
+            {"type": "way", "id": 5, "tags": {"building": "yes"}, "geometry": square},
+            {"type": "relation", "id": 1, "tags": {"building": "apartments", "building:levels": "5"}, "members": [
+                way(2, "outer", (0, 0), (4, 0), (4, 4)),
+                way(3, "outer", (0, 0), (0, 4), (4, 4)),
+                way(4, "inner", (1, 1), (2, 1), (2, 2), (1, 1)),
+                way(6, "outer", (6, 0), (7, 0), (7, 1), (6, 0)),
+                way(5, "outer", (9, 0), (10, 0), (10, 1), (9, 0)),
+            ]},
+        ]}
+        response = mock.Mock(status=200)
+        response.read.return_value = json.dumps(payload).encode("utf-8")
+        with mock.patch.object(osm_downloader.http.client, "HTTPSConnection") as connection:
+            connection.return_value.getresponse.return_value = response
+            _roads, buildings = osm_downloader.OsmDataFetcher.fetch_roads_and_buildings((0.0, 0.0, 11.0, 5.0))
+        self.assertEqual([b.building_id for b in buildings], ["5", "1", "1_1"])
+        self.assertEqual(buildings[1].polygon, [(0, 0), (4, 0), (4, 4), (0, 4), (0, 0)])
+        self.assertEqual((buildings[1].levels, buildings[1].building_type), (5, "apartments"))
+
+    def test_slope_of_a_height_grid(self) -> None:
+        from zero2route3d.core.terrain_grid import slope_percent_rows
+
+        # Cells of 10 x 20 m, rising 1 m per column and 2 m per row: hypot(10 %, 10 %).
+        plane = [[c + 2.0 * r for c in range(3)] for r in range(3)]
+        for row in slope_percent_rows(plane, [10.0] * 3, [20.0] * 3):
+            for value in row:
+                self.assertAlmostEqual(value, math.hypot(10.0, 10.0))
+        plane[0][0] = None
+        holed = slope_percent_rows(plane, [10.0] * 3, [20.0] * 3)
+        self.assertEqual([[v is None for v in row] for row in holed],
+                         [[True, True, False], [True, False, False], [False, False, False]])
+
+
 if __name__ == "__main__":
     unittest.main()

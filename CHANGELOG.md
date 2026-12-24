@@ -1,5 +1,24 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Travel time of car, van, truck and paramedic routes respects the posted speed limit of the network, also in
+  Pareto and alternative routes (1 km with a 30 km/h limit: 120 s instead of 60 s on a secondary arterial).
+- Isochrones: a street cut by the time limit is reached from both of its ends; the part entered from the end
+  that was reached second was missing. Areas can grow.
+- MCDA friction surface: the slope criterion is the slope of the elevation model. It was the elevation itself,
+  so a flat plateau got the highest friction. A DEM with the same slope everywhere is refused with a message.
+- Shade estimate from street orientation: the angle between street and sun runs from 0 to 90 degrees and back;
+  a street 100 degrees from the sun counted as 10.
+- Accessibility scorecard: the Palma ratio is read off the Lorenz curve and has no value when the bottom 40 %
+  reach nothing (it was 1.00). A zone with population 0 and a facility with capacity 0 count as 0, not as 1.
+- Cue sheet: turn angles use ground bearings, so directions away from the equator are no longer flattened.
+- Evacuation: a muster point that can only be reached by leaving the streets across a gap of more than 50 m is
+  not chosen; if none is left, the message gives the width of the gap.
+- OpenStreetMap buildings mapped as multipolygon relations are read (courtyards are filled); they were skipped.
+
 ## [1.2.3] - 2026-11-13
 
 - Source code and issue tracker links (repository, tracker) now point to the public GitLab repository: https://gitlab.com/geophilo1/zero2route3d

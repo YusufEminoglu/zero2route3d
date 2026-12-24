@@ -57,7 +57,9 @@ class EquityScorecardResult:
     """Comprehensive Spatial Equity & Transport Justice Analytical Report."""
 
     gini_coefficient: float
-    palma_ratio: float  # Top 10% / Bottom 40% accessibility ratio
+    # Access of the top 10% over that of the bottom 40% of the people; None when
+    # the bottom 40% reach nothing (the ratio has no value).
+    palma_ratio: Optional[float]
     theil_index: float
     mean_accessibility: float
     median_accessibility: float
@@ -68,7 +70,7 @@ class EquityScorecardResult:
     def to_dict(self) -> Dict[str, Any]:
         return {
             "gini_coefficient": round(self.gini_coefficient, 4),
-            "palma_ratio": round(self.palma_ratio, 2),
+            "palma_ratio": None if self.palma_ratio is None else round(self.palma_ratio, 2),
             "theil_index": round(self.theil_index, 4),
             "mean_accessibility": round(self.mean_accessibility, 4),
             "median_accessibility": round(self.median_accessibility, 4),
@@ -109,6 +111,19 @@ def compute_median(values: Sequence[float]) -> float:
     if count % 2 == 1:
         return ordered[mid]
     return (ordered[mid - 1] + ordered[mid]) / 2.0
+
+
+def _access_of_first(sorted_zones: Sequence[ZoneAccessibilityRecord], people: float) -> float:
+    """Population-weighted access held by the first ``people`` people of zones sorted by access."""
+    held = 0.0
+    left = people
+    for z in sorted_zones:
+        taken = min(z.population, left)
+        held += taken * z.accessibility_score
+        left -= taken
+        if left <= 0:
+            break
+    return held
 
 
 class AccessibilityEquityEngine:
@@ -179,7 +194,8 @@ class AccessibilityEquityEngine:
                 "No demand zones were supplied; equity statistics are undefined."
             )
         total_pop = sum(z.population for z in sorted_zones) or 1.0
-        total_acc_weighted = sum(z.population * z.accessibility_score for z in sorted_zones) or 1.0
+        total_acc = sum(z.population * z.accessibility_score for z in sorted_zones)
+        total_acc_weighted = total_acc or 1.0
 
         cum_pop = 0.0
         cum_acc = 0.0
@@ -216,14 +232,12 @@ class AccessibilityEquityEngine:
                 theil += (z.population / total_pop) * ratio * math.log(ratio)
         theil = max(0.0, theil)
 
-        # Palma Ratio
-        bottom_40_acc = sum(
-            z.accessibility_score * z.population for z in sorted_zones if z.percentile_rank <= 40.0
-        )
-        top_10_acc = sum(
-            z.accessibility_score * z.population for z in sorted_zones if z.percentile_rank >= 90.0
-        )
-        palma = (top_10_acc / max(0.001, bottom_40_acc)) if bottom_40_acc > 0 else 1.0
+        # Palma ratio: shares read off the Lorenz curve, so a zone that straddles the 40 %
+        # or the 90 % line counts with the people on each side of it. Whole zones left the
+        # bottom 40 % empty when the first zone alone held more people than that.
+        bottom_40_acc = _access_of_first(sorted_zones, 0.4 * total_pop)
+        top_10_acc = max(0.0, total_acc - _access_of_first(sorted_zones, 0.9 * total_pop))
+        palma = top_10_acc / bottom_40_acc if bottom_40_acc > 0 else None
 
         # Tier Categorization
         tier_counts = {"Transit Desert": 0, "Underserved": 0, "Adequate": 0, "Mobility Oasis": 0}

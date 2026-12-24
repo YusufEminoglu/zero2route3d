@@ -141,9 +141,10 @@ def compute_shade_exposure_along_route(
         dy = p2[1] - p1[1]
         street_bearing = math.atan2(dx, dy)
 
-        # Angle between sun ray and street orientation
-        angle_diff = abs(street_bearing - sun_rad) % (math.pi / 2.0)
-        canyon_shading_prob = math.sin(angle_diff) * building_density_factor * min(1.0, sun_shadow_len_factor * 0.35)
+        # A street has no direction, so the angle between it and the sun runs from 0 to
+        # 90 degrees and back: 100 degrees apart is 80, not 10.
+        across_sun = abs(math.sin(street_bearing - sun_rad))
+        canyon_shading_prob = across_sun * building_density_factor * min(1.0, sun_shadow_len_factor * 0.35)
 
         if canyon_shading_prob > 0.45:
             shaded_length += seg_len

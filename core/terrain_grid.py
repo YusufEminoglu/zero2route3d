@@ -120,3 +120,31 @@ def _fill_gaps(values: List[Optional[float]], cols: int, rows: int) -> List[floa
         missing = [i for i in missing if i not in resolved]
     fallback = next((v for v in grid if v is not None), 0.0)
     return [v if v is not None else fallback for v in grid]
+
+
+def slope_percent_rows(
+    heights: Sequence[Sequence[Optional[float]]],
+    dx_m: Sequence[float],
+    dy_m: Sequence[float],
+) -> List[List[Optional[float]]]:
+    """Slope in percent of every cell of a height grid, from its neighbours left and right, above and below.
+
+    Central differences, one-sided along the outer edge. ``dx_m`` and ``dy_m`` are the cell width and
+    height in metres per row. None (no data) at an empty cell and beside one.
+    """
+    n_rows, n_cols = len(heights), len(heights[0])
+    slopes: List[List[Optional[float]]] = []
+    for r, line in enumerate(heights):
+        above, below = max(r - 1, 0), min(r + 1, n_rows - 1)
+        out: List[Optional[float]] = []
+        for c, here in enumerate(line):
+            left, right = max(c - 1, 0), min(c + 1, n_cols - 1)
+            around = (line[left], line[right], heights[above][c], heights[below][c])
+            if here is None or None in around:
+                out.append(None)
+                continue
+            across = (around[1] - around[0]) / ((right - left) * dx_m[r])
+            down = (around[3] - around[2]) / ((below - above) * dy_m[r])
+            out.append(100.0 * math.hypot(across, down))
+        slopes.append(out)
+    return slopes

@@ -206,9 +206,12 @@ def compute_turn_angle_and_direction(
     if not p_prev or not p_curr or not p_next or len(p_prev) < 2 or len(p_curr) < 2 or len(p_next) < 2:
         return 0.0, "straight"
 
-    dx1 = float(p_curr[0]) - float(p_prev[0])
+    # Bearings on the ground: a degree of longitude is shorter than one of
+    # latitude, by the cosine of the latitude (turn_costs.turn_angle_deg does the same).
+    kx = math.cos(math.radians(float(p_curr[1])))
+    dx1 = (float(p_curr[0]) - float(p_prev[0])) * kx
     dy1 = float(p_curr[1]) - float(p_prev[1])
-    dx2 = float(p_next[0]) - float(p_curr[0])
+    dx2 = (float(p_next[0]) - float(p_curr[0])) * kx
     dy2 = float(p_next[1]) - float(p_curr[1])
 
     if not (math.isfinite(dx1) and math.isfinite(dy1) and math.isfinite(dx2) and math.isfinite(dy2)):
@@ -514,6 +517,10 @@ def compute_route_statistics(
                 slope_pct=slope_pct,
                 base_vehicle_speed_kmh=base_spd,
             )
+            # The posted limit caps the speed, as in MobilityProfile.travel_time_seconds.
+            limit = _segment_attr(i, "maxspeed_kmh", None)
+            if limit is not None and math.isfinite(float(limit)) and float(limit) > 0:
+                speed_kmh = min(speed_kmh, float(limit))
 
         if not math.isfinite(speed_kmh) or speed_kmh <= 0:
             speed_kmh = base_spd
