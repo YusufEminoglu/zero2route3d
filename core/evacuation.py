@@ -2,18 +2,19 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .kinematics import haversine_distance_2d
-from .routing_engine import RouteResult3D, RoutingEngine3D, Waypoint
+from .routing_engine import METRES_PER_DEGREE, RouteResult3D, RoutingEngine3D, Waypoint
 
 
-# The engine may snap both route points to a street network farther away than the street
-# next to them, so that they share one; the walk to it is then drawn straight across whatever
-# lies between (a river, a railway). Up to this many metres it is taken as a flaw of the map
-# (the same reach as the street corridor of the isochrones), beyond it as a missing link.
-MAX_GAP_M = 50.0
+# An assembly point is often an open area beside the streets, so the way from a point to the street
+# network of the route is part of every plan and its length is reported. Beyond this many metres
+# nothing on the map says that the straight line can be walked (a river or a railway may lie
+# between): such a muster point ranks behind all others and the plan carries a warning. The limit is
+# a judgement, not a published value.
+OFF_NETWORK_LIMIT_M = 100.0
 
 
 class EvacuationRoutingError(ValueError):
@@ -40,6 +41,16 @@ class EvacuationPlan:
     hazard_clearance_dist_m: float
     egress_time_min: float
     risk_score: float
+    # Metres from the origin and from the muster point to the nearest street of the network used.
+    origin_off_network_m: float = 0.0
+    muster_off_network_m: float = 0.0
+    warnings: List[str] = field(default_factory=list)
+    # Muster points that rank behind the others because they lie beyond OFF_NETWORK_LIMIT_M.
+    ranked_last: List[str] = field(default_factory=list)
+
+    @property
+    def off_network_m(self) -> float:
+        return max(self.origin_off_network_m, self.muster_off_network_m)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -48,6 +59,9 @@ class EvacuationPlan:
             "egress_time_min": round(self.egress_time_min, 1),
             "hazard_clearance_dist_m": round(self.hazard_clearance_dist_m, 1),
             "risk_score": round(self.risk_score, 1),
+            "origin_off_network_m": round(self.origin_off_network_m, 1),
+            "muster_off_network_m": round(self.muster_off_network_m, 1),
+            "warnings": list(self.warnings),
         }
 
 
@@ -57,6 +71,7 @@ class EvacuationRouter:
     def __init__(self, routing_engine: RoutingEngine3D) -> None:
         self.engine = routing_engine
         self.hazards: List[HazardZone] = []
+        self._streets: Dict[int, List[Tuple[float, float, float, float]]] = {}
 
     def add_hazard_zone(self, lon: float, lat: float, radius_m: float, hazard_type: str = "Debris") -> None:
         """Register a dynamic hazard zone."""
@@ -73,22 +88,27 @@ class EvacuationRouter:
         muster_points: Sequence[Waypoint],
         profile_key: str = "adult",
     ) -> EvacuationPlan:
-        """Find the safest evacuation path to the best accessible muster point."""
+        """Find the safest evacuation path to the best accessible muster point.
+
+        Muster points farther than ``OFF_NETWORK_LIMIT_M`` from the streets of their route are only
+        chosen when no other one can be reached.
+        """
         if not muster_points:
             raise EvacuationRoutingError("At least one muster point is required for evacuation routing.")
 
-        gaps: List[float] = []
+        self._streets = {}
+        ranked_last: List[str] = []
         best_plan: Optional[EvacuationPlan] = None
-        min_risk_cost = float("inf")
+        best_rank = (True, float("inf"))
 
         for muster in muster_points:
             res = self.engine.calculate_route([origin, muster], profile_key=profile_key, compute_alternatives=False)
             if not res.coordinates_3d or not res.is_network_matched:
                 continue
-            gap = self._gap_m(origin, muster, res)
-            if gap > MAX_GAP_M:
-                gaps.append(gap)
-                continue
+            origin_off, muster_off = self._off_network_m(origin, muster)
+            far = muster_off > OFF_NETWORK_LIMIT_M
+            if far:
+                ranked_last.append(f"{muster.name or 'Muster point'} ({muster_off:.0f} m)")
 
             # Evaluate distance to hazards along the computed path
             min_hazard_dist = float("inf")
@@ -103,33 +123,63 @@ class EvacuationRouter:
 
             total_cost = res.statistics.total_duration_min + (risk_penalty / 60.0)
 
-            if total_cost < min_risk_cost:
-                min_risk_cost = total_cost
+            if best_plan is None or (far, total_cost) < best_rank:
+                best_rank = (far, total_cost)
                 best_plan = EvacuationPlan(
                     muster_point=muster,
                     route_result=res,
                     hazard_clearance_dist_m=min_hazard_dist if min_hazard_dist != float("inf") else 9999.0,
                     egress_time_min=res.statistics.total_duration_min,
                     risk_score=risk_penalty,
+                    origin_off_network_m=origin_off,
+                    muster_off_network_m=muster_off,
                 )
 
-        if best_plan is None and gaps:
-            raise EvacuationRoutingError(
-                "No connected evacuation route was found: the streets at the origin and at the muster "
-                f"points are not joined, the nearest link would cross a gap of {min(gaps):.0f} m."
-            )
         if best_plan is None:
             raise EvacuationRoutingError("No connected evacuation route was found to any muster point.")
+        best_plan.ranked_last = ranked_last
+        for label, metres in (
+            (origin.name or "The origin", best_plan.origin_off_network_m),
+            (best_plan.muster_point.name or "The muster point", best_plan.muster_off_network_m),
+        ):
+            if metres > OFF_NETWORK_LIMIT_M:
+                best_plan.warnings.append(
+                    f"{label} lies {metres:.0f} m from the nearest street of the route. That part is off the "
+                    "network and drawn as a straight line: check that it can be walked (river, railway, fence)."
+                )
         return best_plan
 
-    def _gap_m(self, origin: Waypoint, muster: Waypoint, res: RouteResult3D) -> float:
-        """Metres a route walks off the streets beyond the way to the street nearest to its ends."""
-        legs = res.routing_diagnostics.get("segments") or [{}]
-        gap = 0.0
-        for point, snap_m in ((origin, legs[0].get("start_snap_m")), (muster, legs[-1].get("end_snap_m"))):
-            node = self.engine.find_nearest_node(
-                (point.lon, point.lat), max_search_radius_m=self.engine.max_snap_distance_m
-            )
-            if node is not None and snap_m is not None:
-                gap = max(gap, snap_m - haversine_distance_2d((point.lon, point.lat), self.engine.nodes[node]))
-        return gap
+    def _off_network_m(self, origin: Waypoint, muster: Waypoint) -> Tuple[float, float]:
+        """Metres from both points to the nearest street of the connected network their route uses.
+
+        Measured to the street, not to its next node, which can be far along a long street. Street
+        fragments the route does not use play no part.
+        """
+        engine = self.engine
+        start, end = (origin.lon, origin.lat), (muster.lon, muster.lat)
+        node, _end_node = engine.find_compatible_nodes(start, end)
+        component = engine.component_by_node.get(node)
+        if component not in self._streets:
+            self._streets[component] = [
+                (*engine.nodes[u][:2], *engine.nodes[v][:2])
+                for u, edges in engine.adj.items()
+                if engine.component_by_node.get(u) == component
+                for v, _length, _slope, _meta in edges
+                if u < v
+            ]
+        streets = self._streets[component]
+        return _distance_to_lines_m(start, streets), _distance_to_lines_m(end, streets)
+
+
+def _distance_to_lines_m(point: Tuple[float, float], lines: Sequence[Tuple[float, float, float, float]]) -> float:
+    """Metres from a (lon, lat) point to the nearest of the straight (lon, lat, lon, lat) lines."""
+    ky = METRES_PER_DEGREE
+    kx = ky * math.cos(math.radians(point[1]))
+    nearest = float("inf")
+    for lon1, lat1, lon2, lat2 in lines:
+        ax, ay = (lon1 - point[0]) * kx, (lat1 - point[1]) * ky
+        dx, dy = (lon2 - lon1) * kx, (lat2 - lat1) * ky
+        length2 = dx * dx + dy * dy
+        t = max(0.0, min(1.0, -(ax * dx + ay * dy) / length2)) if length2 > 0 else 0.0
+        nearest = min(nearest, math.hypot(ax + t * dx, ay + t * dy))
+    return nearest

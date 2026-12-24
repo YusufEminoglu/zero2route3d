@@ -25,7 +25,7 @@ from .field_utils import DOUBLE, STRING, make_field
 from .post_process import finalize_output
 from .crs_utils import point_to_wgs84, wgs84, rect_to_wgs84_bbox, require_matching_crs
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
-from ..core.evacuation import EvacuationRouter
+from ..core.evacuation import OFF_NETWORK_LIMIT_M, EvacuationRouter
 from ..core.network_source import NetworkSourceManager
 from ..core.routing_engine import RoutingEngine3D, Waypoint
 
@@ -64,7 +64,12 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
         return ["evacuation", "emergency", "hazard", "muster point", "shelter", "egress", "disaster", "safety", "fire", "flood", "seismic"]
 
     def shortHelpString(self) -> str:
-        return "Calculates safest emergency evacuation route to the optimal muster/assembly point avoiding hazard zones."
+        return (
+            "Calculates safest emergency evacuation route to the optimal muster/assembly point avoiding hazard zones.\n\n"
+            "The way between a point and the streets is a straight line. off_net_m is the longer of the two, from the "
+            "origin or the muster point to the nearest street of the route. A muster point more than 100 m from the "
+            "streets is used only when no other can be reached, and the warning field and the log then say so."
+        )
 
     def initAlgorithm(self, config: Dict[str, Any] = None) -> None:
         self.addParameter(
@@ -121,6 +126,8 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
         fields.append(make_field("time_min", DOUBLE))
         fields.append(make_field("climb_m", DOUBLE))
         fields.append(make_field("risk_score", DOUBLE))
+        fields.append(make_field("off_net_m", DOUBLE))
+        fields.append(make_field("warning", STRING))
 
         sink, dest_id = self.parameterAsSink(
             parameters,
@@ -187,6 +194,18 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
         except ValueError as exc:
             raise QgsProcessingException(str(exc)) from exc
 
+        feedback.pushInfo(
+            f"Straight walk between the points and the streets: origin {plan.origin_off_network_m:.0f} m, "
+            f"{plan.muster_point.name} {plan.muster_off_network_m:.0f} m."
+        )
+        if plan.ranked_last:
+            feedback.pushInfo(
+                f"More than {OFF_NETWORK_LIMIT_M:.0f} m from the streets, used only when nothing else can be "
+                f"reached: {', '.join(plan.ranked_last)}."
+            )
+        for message in plan.warnings:
+            feedback.pushWarning(message)
+
         if plan.route_result.coordinates_3d:
             pts = [QgsPoint(c[0], c[1], c[2]) for c in plan.route_result.coordinates_3d]
             geom = QgsGeometry.fromPolyline(pts)
@@ -198,6 +217,8 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
                 plan.egress_time_min,
                 plan.route_result.statistics.elevation_gain_m,
                 plan.risk_score,
+                round(plan.off_network_m, 1),
+                " ".join(plan.warnings),
             ])
             sink.addFeature(out_f, QgsFeatureSink.Flag.FastInsert)
 
@@ -218,7 +239,7 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
             getattr(self, "_dest_id", ""),
             title='Evacuation Routes',
             abstract='Shortest egress route from the origin to each muster point across the real network.',
-            aliases={'muster': 'Muster point', 'dist_km': 'Distance (km)', 'time_min': 'Travel time (min)'},
+            aliases={'muster': 'Muster point', 'dist_km': 'Distance (km)', 'time_min': 'Travel time (min)', 'off_net_m': 'Off the streets (m)'},
             line_color='#dc2626',
             feedback=feedback,
         )
