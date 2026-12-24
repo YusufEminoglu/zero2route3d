@@ -167,7 +167,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT_ZONES, context)
 
         # Population and capacity are chosen by the user. They used to be read from
         # magic field names, defaulting to a flat 1000 people and 100 capacity when

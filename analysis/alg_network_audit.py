@@ -122,7 +122,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
         )
         if sink is None:
             raise QgsProcessingException("Could not create the audited network output.")
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         for segment, finding in zip(segments, report.findings):
             if feedback.isCanceled():

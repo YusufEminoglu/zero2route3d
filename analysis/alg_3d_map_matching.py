@@ -116,7 +116,7 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT_LINE, context)
 
         net_mgr = NetworkSourceManager()
         bbox = source_track.sourceExtent()

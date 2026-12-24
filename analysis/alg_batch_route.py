@@ -138,7 +138,7 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
         net_mgr = NetworkSourceManager()

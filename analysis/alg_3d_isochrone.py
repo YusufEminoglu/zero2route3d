@@ -191,7 +191,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.MultiPolygon,
             crs_wgs84,
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         # Buffer in metres: a local azimuthal equidistant projection centred on
         # the origin is accurate to well under 1 % over any isochrone's extent.

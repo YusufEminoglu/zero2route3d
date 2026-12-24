@@ -164,7 +164,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.NoGeometry,
             layer.sourceCrs(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         coords_3d = extract_route_coords_3d(layer, context, "input route layer")
 

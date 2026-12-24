@@ -144,7 +144,7 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.NoGeometry,
             source_origins.sourceCrs(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         # Build Graph
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)

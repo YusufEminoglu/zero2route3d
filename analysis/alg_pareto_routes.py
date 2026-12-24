@@ -139,7 +139,7 @@ class Pareto3DRoutesAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT_ROUTES, context)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer, lst_layer=lst_layer)
         net_mgr = NetworkSourceManager()

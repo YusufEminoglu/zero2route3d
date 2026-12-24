@@ -32,7 +32,8 @@ Results change: compute a study again before comparing it with one made by an ea
 - Downloaded OSM road layer: `oneway=-1` is kept as one-way against the drawing direction (it was two-way).
 - Downloaded layers no longer lose features without a word. One value that could not be stored (for example an absurd
   `building:levels` tag) removed that building and all after it. Every feature is now written, only the refused value
-  is left empty, and a message names the field. The outputs of the processing tools are checked in the same way.
+  is left empty, and a message names the field. The outputs of the processing tools are checked in the same way,
+  "Save to GeoPackage" included, and a tool stops with an error when its destination does not take the features.
 - Downloaded layers and route points that were saved as a GeoPackage are filled correctly when used again.
 - OpenStreetMap buildings mapped as multipolygon relations are read (courtyards are filled); they were skipped.
 

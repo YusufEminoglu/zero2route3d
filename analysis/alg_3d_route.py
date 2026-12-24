@@ -236,7 +236,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.LineStringZ,
             crs_wgs84,
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         pts = [QgsPoint(c[0], c[1], c[2]) for c in res.coordinates_3d]
         geom = QgsGeometry.fromPolyline(pts)

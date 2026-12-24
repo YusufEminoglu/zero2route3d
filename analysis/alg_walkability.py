@@ -109,7 +109,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.LineString,
             source.sourceCrs(),
         )
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
         if not sampler.has_elevation_source:

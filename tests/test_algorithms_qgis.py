@@ -342,6 +342,16 @@ def run():
                 check("routing network audit styles allowed and blocked links",
                       audited.renderer().__class__.__name__ == "QgsCategorizedSymbolRenderer")
 
+    # ---- 10. Every feature reaches the output, "Save to GeoPackage" included.
+    from zero2route3d.core import feature_writer
+    from zero2route3d.tests import _sinks
+    _sinks.check(feature_writer, QgsProcessingException, check)
+    path, dest = _sinks.database(None)
+    audit_alg.initAlgorithm({})
+    res, ok = audit_alg.run({"NETWORK": make_network(), "PROFILE": 0, "OUTPUT": dest}, ctx, ErrorFeedback())
+    check("network audit with Save to GeoPackage", ok and
+          QgsVectorLayer(path + "|layername=t", "t", "ogr").featureCount() == 5, str(res))
+
     check("catalog exposes network audit tool",
           "audit_routing_network" in algs, str(sorted(algs)))
 

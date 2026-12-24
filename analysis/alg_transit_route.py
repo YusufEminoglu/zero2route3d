@@ -189,7 +189,7 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
                            ("trip_id", STRING)):
             fields.append(make_field(name, kind))
         sink, dest_id = self.parameterAsSink(parameters, self.OUTPUT, context, fields, QgsWkbTypes.Type.LineStringZ, wgs84())
-        writer = sink_writer(sink, fields)
+        writer = sink_writer(sink, fields, parameters, self.OUTPUT, context)
 
         for number, leg in enumerate(journey.legs, start=1):
             coords = self._leg_coords(engine, network, leg, here, there, profile_key, direct)

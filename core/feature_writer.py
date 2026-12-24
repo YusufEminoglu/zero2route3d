@@ -5,23 +5,29 @@
 ``addFeatures`` and ``addFeature`` return False when a value does not fit its field (text in a number field, a
 number too large, a key used twice). The memory provider then stops: it leaves out that feature and all after it.
 The functions here check the result, leave only the refused value empty and report it.
+A database destination (``ogr:dbname=...``, "Save to GeoPackage") is filled in batches: ``addFeature`` returns True
+and the refusal comes at the flush, which takes back the whole batch. ``report`` therefore ends the writing: call it
+after the last ``store``; it raises an error when features are missing.
 
     write_features(layer, feats, feedback)                          # a layer
 
-    writer = sink_writer(sink, fields)                              # a Processing sink
+    writer = sink_writer(sink, fields, parameters, name, context)   # the sink of the output parameter ``name``
     for ...: writer.store(feat)
     writer.report("Output", feedback)
 """
 from __future__ import annotations
 
-from qgis.core import Qgis, QgsFeature, QgsFeatureSink, QgsGeometry, QgsMessageLog, QgsProcessingException, QgsVectorLayer
+import re
+
+from qgis.core import (Qgis, QgsFeature, QgsFeatureSink, QgsGeometry, QgsMessageLog, QgsProcessingException,
+                       QgsProcessingOutputLayerDefinition, QgsProperty, QgsVectorLayer)
 
 
 class FeatureWriter:
     """Stores every feature through ``add`` (a function that returns True when the feature was stored)."""
 
-    def __init__(self, fields, add):
-        self.fields, self.add = fields, add
+    def __init__(self, fields, add, sink=None):
+        self.fields, self.add, self.sink = fields, add, sink
         self.emptied, self.no_geometry = {}, 0
         self._probe = None
 
@@ -58,10 +64,21 @@ class FeatureWriter:
                         self.emptied[name] = self.emptied.get(name, 0) + 1
                     self.no_geometry += drop_geometry
                     return
-        raise QgsProcessingException("A feature could not be written to the output, not even without its values.")
+        raise QgsProcessingException(self._error("A feature could not be written to the output, not even without its values."))
+
+    def _error(self, text) -> str:
+        reason = self.sink.lastError() if self.sink is not None else ""
+        return f"{text} {reason}".strip()
+
+    def finish(self) -> None:
+        """Write what the sink still holds; an error when it does not take it."""
+        if self.sink is not None and not self.sink.flushBuffer():
+            raise QgsProcessingException(self._error("The output could not be written completely."))
 
     def report(self, name, feedback=None) -> list:
-        """Send one line per field with refused values to the message log and ``feedback``; returns the lines."""
+        """End the writing (see ``finish``) and send one line per field with refused values to the message log and
+        ``feedback``; returns the lines."""
+        self.finish()
         lines = [f"{n} value(s) of the field '{field}' could not be stored in '{name}' and were left empty."
                  for field, n in self.emptied.items()]
         if self.no_geometry:
@@ -74,10 +91,84 @@ class FeatureWriter:
         return lines
 
 
-def sink_writer(sink, fields) -> FeatureWriter:
-    """A writer for a Processing sink; ``fields`` are the fields the sink was made with."""
+class _BatchWriter(FeatureWriter):
+    """For destinations that QGIS fills in batches. It flushes its own batches, so a refusal can be traced.
+
+    A GeoPackage takes back the whole refused batch: the batch is halved until the refused feature is alone, and that
+    one is stored like in ``FeatureWriter``. For other databases nothing is known about the rest of the batch, so a
+    refusal is an error there.
+    """
+    COUNT, BYTES = 2000, 32_000_000      # QGIS itself flushes at 100 MB; a batch must stay below that
+
+    def __init__(self, fields, sink, geopackage):
+        super().__init__(fields, lambda f: self._write([f]), sink)
+        self.geopackage = geopackage
+        self.batch, self.size = [], 0
+        names = [f.name().lower() for f in fields]
+        self.key = names.index("fid") if geopackage and "fid" in names else -1
+        self.keys = set()
+
+    def _write(self, feats) -> bool:
+        ok = True
+        for f in feats:
+            ok = self.sink.addFeature(f, QgsFeatureSink.Flag.FastInsert) and ok
+        return self.sink.flushBuffer() and ok
+
+    def store(self, feat) -> None:
+        feat = QgsFeature(feat)
+        if self.key >= 0:       # a key used twice is common after merging layers: cleared before it costs a batch
+            key = feat.attribute(self.key)
+            if not _is_null(key) and key in self.keys:
+                feat.setAttribute(self.key, None)
+                name = self.fields.at(self.key).name()
+                self.emptied[name] = self.emptied.get(name, 0) + 1
+            elif not _is_null(key):
+                self.keys.add(key)
+        self.batch.append(feat)
+        self.size += feat.approximateMemoryUsage()
+        if len(self.batch) >= self.COUNT or self.size >= self.BYTES:
+            self._next_batch()
+
+    def _next_batch(self) -> None:
+        feats, self.batch, self.size = self.batch, [], 0
+        self._settle(feats)
+
+    def _settle(self, feats) -> None:
+        if not feats or self._write(feats):
+            return
+        if not self.geopackage:
+            raise QgsProcessingException(self._error("The output could not be written completely."))
+        if len(feats) == 1:
+            super().store(feats[0])
+        else:
+            half = len(feats) // 2
+            self._settle(feats[:half])
+            self._settle(feats[half:])
+
+    def finish(self) -> None:
+        self._next_batch()
+        super().finish()
+
+
+def _destination(parameters, name, context) -> str:
+    """The destination text of the output parameter ``name``; empty when features go to a layer that exists."""
+    value = parameters.get(name)
+    if isinstance(value, QgsProcessingOutputLayerDefinition):
+        if value.useRemapping():
+            return ""
+        value = value.sink
+    if isinstance(value, QgsProperty):
+        value = value.valueAsString(context.expressionContext(), "")[0]
+    return value if isinstance(value, str) else ""
+
+
+def sink_writer(sink, fields, parameters, name, context) -> FeatureWriter:
+    """A writer for the sink of the output parameter ``name``; ``fields`` are the fields the sink was made with."""
+    text = _destination(parameters, name, context)
+    if re.match(r".{3,}?:", text) and not text.startswith("memory:"):      # "provider:uri", as QGIS reads it
+        return _BatchWriter(fields, sink, bool(re.match(r"ogr:dbname='[^']*\.gpkg'", text, re.IGNORECASE)))
     fast, add = QgsFeatureSink.Flag.FastInsert, sink.addFeature      # looked up once: this runs per feature
-    return FeatureWriter(fields, lambda f: add(f, fast))
+    return FeatureWriter(fields, lambda f: add(f, fast), sink)
 
 
 def _is_null(value) -> bool:
