@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.0] - 2026-12-24
 
 Results change: compute a study again before comparing it with one made by an earlier version.
 
