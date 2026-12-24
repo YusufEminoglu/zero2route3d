@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsProcessing,
     QgsProcessingAlgorithm,
@@ -20,6 +19,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 from .field_utils import DOUBLE, INT, STRING, make_field
 from .post_process import finalize_output
@@ -144,6 +144,7 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.NoGeometry,
             source_origins.sourceCrs(),
         )
+        writer = sink_writer(sink, fields)
 
         # Build Graph
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
@@ -211,8 +212,9 @@ class OriginDestinationMatrix3DAlgorithm(QgsProcessingAlgorithm):
                 r["climb_m"],
                 r["calories_kcal"],
             ])
-            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

@@ -6,7 +6,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPointXY,
@@ -25,6 +24,7 @@ from qgis.core import (
 from .field_utils import DOUBLE, STRING, make_field
 from .post_process import finalize_output
 from .crs_utils import point_to_wgs84, wgs84, require_matching_crs
+from ..core.feature_writer import sink_writer
 from ..core.accessibility_equity import (
     AccessibilityEquityEngine,
     SupplyFacility,
@@ -167,6 +167,7 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
+        writer = sink_writer(sink, fields)
 
         # Population and capacity are chosen by the user. They used to be read from
         # magic field names, defaulting to a flat 1000 people and 100 capacity when
@@ -227,8 +228,9 @@ class AccessibilityEquityAlgorithm(QgsProcessingAlgorithm):
                 z.equity_tier,
                 z.percentile_rank,
             ])
-            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT_ZONES: dest_id}

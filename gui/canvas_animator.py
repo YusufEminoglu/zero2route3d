@@ -22,6 +22,7 @@ from qgis.core import (
 )
 from qgis.gui import QgsMapCanvas
 
+from ..core.feature_writer import write_features
 from ..core.kinematics import AnimatedAvatar, haversine_distance_3d
 from ..core.mobility_profiles import get_profile_color
 from ..core.routing_engine import RouteResult3D
@@ -140,7 +141,6 @@ class Route2DCanvasAnimator(QObject):
                 return
 
             layer.setCustomProperty("zero2route3d/animated_avatar_layer", True)
-            provider = layer.dataProvider()
             categories = []
             avatar_dir = Path(__file__).resolve().parent.parent / "icons" / "avatars"
             category_keys = {avatar.profile_key for avatar in self.avatars}
@@ -171,7 +171,7 @@ class Route2DCanvasAnimator(QObject):
                 feature.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, lat)))
                 feature.setAttributes([avatar.profile_key, avatar.profile_name, 0.0])
                 features.append(feature)
-            provider.addFeatures(features)
+            write_features(layer, features)
             stored_features = list(layer.getFeatures())
             layer.updateExtents()
 

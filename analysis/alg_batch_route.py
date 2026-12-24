@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPoint,
@@ -22,6 +21,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 from .field_utils import DOUBLE, INT, STRING, make_field
 from .post_process import finalize_output
@@ -138,6 +138,7 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
+        writer = sink_writer(sink, fields)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
         net_mgr = NetworkSourceManager()
@@ -205,11 +206,12 @@ class Batch3DRouteAlgorithm(QgsProcessingAlgorithm):
                     res.statistics.total_duration_min,
                     res.statistics.elevation_gain_m,
                 ])
-                sink.addFeature(out_f, QgsFeatureSink.Flag.FastInsert)
+                writer.store(out_f)
 
             if count > 0:
                 feedback.setProgress(int(((i + 1) / count) * 100.0))
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

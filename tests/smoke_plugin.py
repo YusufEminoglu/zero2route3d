@@ -367,6 +367,30 @@ def test_dock_animation_playback(iface):
         layer = QgsProject.instance().mapLayersByName("OSM Road Network")[0]
         read.append([(s.is_oneway, round(s.p1[0], 2)) for s in NetworkSourceManager().extract_from_qgis_layer(layer)])
     QgsProject.instance().removeMapLayer(layer.id())  # later tests expect an empty project
+
+    # A building with an absurd building:levels tag costs that value, not the buildings after it; also when the
+    # layer is used again, and when it was saved as a GeoPackage in between.
+    from qgis.core import QgsVectorFileWriter, QgsVectorLayer
+    from zero2route3d.core.osm_downloader import OsmBuilding
+
+    square = [(27.14, 38.42), (27.141, 38.42), (27.141, 38.421), (27.14, 38.42)]
+    houses = [OsmBuilding(str(i), square, 9.0 + i, n, "house") for i, n in enumerate((3, 2 ** 40, 5))]
+    want, kept = [(9.0, 3, "house"), (10.0, None, "house"), (11.0, 5, "house")], []
+    for _round in ("new layer", "layer used again", "saved as GeoPackage"):
+        dock._load_osm_layers_into_qgis([], houses)
+        layer = QgsProject.instance().mapLayersByName("OSM Buildings 3D")[0]
+        kept.append([tuple(None if f[n] is None or str(f[n]) == "NULL" else f[n] for n in ("height_m", "levels", "type"))
+                     for f in layer.getFeatures()])
+        if _round == "layer used again":
+            path = str(Path(tempfile.mkdtemp(prefix="z2r3-")) / "houses.gpkg")
+            options = QgsVectorFileWriter.SaveVectorOptions()
+            QgsVectorFileWriter.writeAsVectorFormatV3(layer, path, QgsProject.instance().transformContext(), options)
+            QgsProject.instance().removeMapLayer(layer.id())
+            QgsProject.instance().addMapLayer(QgsVectorLayer(path, "OSM Buildings 3D", "ogr"))
+    QgsProject.instance().removeMapLayer(layer.id())
+    if kept != [want] * 3:
+        dock.teardown()
+        return _ok("Downloaded buildings are all kept", False, str(kept))
     if read != [[(True, 27.15), (True, 27.14), (False, 27.14)]] * 2:
         dock.teardown()
         return _ok("Downloaded OSM streets keep oneway=-1", False, str(read))

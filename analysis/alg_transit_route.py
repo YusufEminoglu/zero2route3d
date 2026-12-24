@@ -6,7 +6,6 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPoint,
@@ -29,6 +28,7 @@ from qgis.core import (
 from .crs_utils import point_to_wgs84, wgs84
 from .field_utils import DOUBLE, INT, STRING, make_field
 from .post_process import finalize_output
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 from ..core.mobility_profiles import get_profile, list_profile_keys
 from ..core.network_source import NetworkSourceManager
@@ -189,6 +189,7 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
                            ("trip_id", STRING)):
             fields.append(make_field(name, kind))
         sink, dest_id = self.parameterAsSink(parameters, self.OUTPUT, context, fields, QgsWkbTypes.Type.LineStringZ, wgs84())
+        writer = sink_writer(sink, fields)
 
         for number, leg in enumerate(journey.legs, start=1):
             coords = self._leg_coords(engine, network, leg, here, there, profile_key, direct)
@@ -202,8 +203,9 @@ class TransitRoute3DAlgorithm(QgsProcessingAlgorithm):
                 stop_name(leg.to_stop) or "Destination", format_time(leg.depart_s), format_time(leg.arrive_s),
                 round((leg.arrive_s - leg.depart_s) / 60.0, 1), leg.trip_id,
             ])
-            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         feedback.pushInfo(
             f"Depart {format_time(journey.depart_s)}, arrive {format_time(journey.arrive_s)} "
             f"({journey.duration_s / 60.0:.0f} min, {journey.rides} vehicle(s))."

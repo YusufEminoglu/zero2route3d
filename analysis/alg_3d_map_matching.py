@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPoint,
@@ -24,6 +23,7 @@ from qgis.core import (
 from .field_utils import DOUBLE, INT, STRING, make_field
 from .post_process import finalize_output
 from .crs_utils import point_to_wgs84, wgs84, rect_to_wgs84_bbox
+from ..core.feature_writer import sink_writer
 from ..core.map_matching_3d import GPXPoint, HMMMapMatcher3D
 from ..core.micro_elevation import MicroElevationEngine
 from ..core.network_source import NetworkSourceManager
@@ -116,6 +116,7 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
+        writer = sink_writer(sink, fields)
 
         net_mgr = NetworkSourceManager()
         bbox = source_track.sourceExtent()
@@ -156,8 +157,9 @@ class MapMatching3DAlgorithm(QgsProcessingAlgorithm):
                 res.mean_snapping_error_m,
                 res.status_message,
             ])
-            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT_LINE: dest_id}

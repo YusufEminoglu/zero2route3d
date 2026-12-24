@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPoint,
@@ -24,6 +23,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler, MCDAWeights
 from .field_utils import DOUBLE, INT, STRING, make_field
 from .post_process import finalize_output
@@ -236,6 +236,7 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.LineStringZ,
             crs_wgs84,
         )
+        writer = sink_writer(sink, fields)
 
         pts = [QgsPoint(c[0], c[1], c[2]) for c in res.coordinates_3d]
         geom = QgsGeometry.fromPolyline(pts)
@@ -256,8 +257,9 @@ class Compute3DRouteAlgorithm(QgsProcessingAlgorithm):
             diagnostics.get("blocked_by_access", 0),
             round(res.statistics.turn_delay_s, 1),
         ])
-        sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+        writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

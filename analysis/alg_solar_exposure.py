@@ -7,7 +7,6 @@ from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsProcessing,
     QgsProcessingAlgorithm,
@@ -23,6 +22,7 @@ from qgis.core import (
 from .route_input import extract_route_coords_3d
 from .field_utils import DOUBLE, STRING, make_field
 from .post_process import finalize_output
+from ..core.feature_writer import sink_writer
 from ..core.building_shadow import Building
 from ..core.solar_shadow import compute_shade_exposure_along_route
 
@@ -164,6 +164,7 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.NoGeometry,
             layer.sourceCrs(),
         )
+        writer = sink_writer(sink, fields)
 
         coords_3d = extract_route_coords_3d(layer, context, "input route layer")
 
@@ -184,8 +185,9 @@ class SolarExposureAlgorithm(QgsProcessingAlgorithm):
             report.method,
             float(len(buildings)),
         ])
-        sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+        writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

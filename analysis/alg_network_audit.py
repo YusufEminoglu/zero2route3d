@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsCategorizedSymbolRenderer,
     QgsFields,
     QgsGeometry,
@@ -23,6 +22,7 @@ from qgis.core import (
     QgsWkbTypes,
 )
 
+from ..core.feature_writer import sink_writer
 from ..core.mobility_profiles import get_profile, list_profile_keys
 from ..core.network_audit import audit_network
 from ..core.network_source import NetworkSourceManager
@@ -122,6 +122,7 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
         )
         if sink is None:
             raise QgsProcessingException("Could not create the audited network output.")
+        writer = sink_writer(sink, fields)
 
         for segment, finding in zip(segments, report.findings):
             if feedback.isCanceled():
@@ -146,8 +147,9 @@ class RoutingNetworkAuditAlgorithm(QgsProcessingAlgorithm):
                     report.ready,
                 ]
             )
-            sink.addFeature(feature, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feature)
 
+        writer.report(self.displayName(), feedback)
         feedback.pushInfo(
             f"{report.allowed_segments}/{report.segment_count} segments allowed; "
             f"{report.component_count} component(s); largest component "

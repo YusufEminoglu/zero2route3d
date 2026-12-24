@@ -9,7 +9,6 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsProject,
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPointXY,
@@ -30,6 +29,7 @@ from qgis.core import (
 from .field_utils import DOUBLE, STRING, make_field
 from .post_process import finalize_output
 from .crs_utils import point_to_wgs84
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 from ..core.isochrone_engine import DEFAULT_BUFFER_M, IsochroneEngine3D
 from ..core.mobility_profiles import list_profile_keys, get_profile
@@ -191,6 +191,7 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.MultiPolygon,
             crs_wgs84,
         )
+        writer = sink_writer(sink, fields)
 
         # Buffer in metres: a local azimuthal equidistant projection centred on
         # the origin is accurate to well under 1 % over any isochrone's extent.
@@ -225,8 +226,9 @@ class ServiceArea3DAlgorithm(QgsProcessingAlgorithm):
             feat.setGeometry(geom)
             reach_km = math.sqrt(max(0.0, area_ha) * 10000.0 / math.pi) / 1000.0
             feat.setAttributes([profile.name, band.time_cutoff_min, round(area_ha, 2), round(reach_km, 2)])
-            sink.addFeature(feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(feat)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

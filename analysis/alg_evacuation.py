@@ -5,7 +5,6 @@ from typing import Any, Dict
 
 from qgis.core import (
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsGeometry,
     QgsPoint,
@@ -24,6 +23,7 @@ from qgis.core import (
 from .field_utils import DOUBLE, STRING, make_field
 from .post_process import finalize_output
 from .crs_utils import point_to_wgs84, wgs84, rect_to_wgs84_bbox, require_matching_crs
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 from ..core.evacuation import OFF_NETWORK_LIMIT_M, EvacuationRouter
 from ..core.network_source import NetworkSourceManager
@@ -138,6 +138,7 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
             # The engine emits WGS84 lon/lat, so the sink must declare WGS84.
             wgs84(),
         )
+        writer = sink_writer(sink, fields)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
         net_mgr = NetworkSourceManager()
@@ -220,8 +221,9 @@ class EvacuationRoutingAlgorithm(QgsProcessingAlgorithm):
                 round(plan.off_network_m, 1),
                 " ".join(plan.warnings),
             ])
-            sink.addFeature(out_f, QgsFeatureSink.Flag.FastInsert)
+            writer.store(out_f)
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

@@ -10,7 +10,6 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsDistanceArea,
     QgsFeature,
-    QgsFeatureSink,
     QgsFields,
     QgsProcessing,
     QgsProcessingAlgorithm,
@@ -25,6 +24,7 @@ from qgis.core import (
 
 from .field_utils import BOOL, DOUBLE, make_field
 from .post_process import finalize_output
+from ..core.feature_writer import sink_writer
 from ..core.environmental_raster import EnvironmentalSurfaceSampler
 
 
@@ -109,6 +109,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
             QgsWkbTypes.Type.LineString,
             source.sourceCrs(),
         )
+        writer = sink_writer(sink, fields)
 
         sampler = EnvironmentalSurfaceSampler(dem_layer=dem_layer)
         if not sampler.has_elevation_source:
@@ -180,7 +181,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
                 is_ada,
                 round(walk_score, 1),
             ])
-            sink.addFeature(out_feat, QgsFeatureSink.Flag.FastInsert)
+            writer.store(out_feat)
 
             count += 1
             if total_feats > 0:
@@ -197,6 +198,7 @@ class WalkabilityAuditAlgorithm(QgsProcessingAlgorithm):
                 "0.1 m, or outside the supplied DEM."
             )
 
+        writer.report(self.displayName(), feedback)
         # Remembered so postProcessAlgorithm can resolve and style the layer.
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}

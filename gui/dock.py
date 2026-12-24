@@ -50,6 +50,7 @@ from qgis.core import (
     QgsPalLayerSettings,
     QgsPoint,
     QgsPointXY,
+    QgsProcessingException,
     QgsProject,
     QgsRasterLayer,
     QgsSimpleMarkerSymbolLayer,
@@ -79,6 +80,7 @@ from ..core.copernicus_eo_suite import (
 )
 from ..core.dem_fetcher import GlobalDemFetcher
 from ..core.environmental_raster import EnvironmentalSurfaceSampler, MCDAWeights
+from ..core.feature_writer import write_features
 from ..core.mobility_profiles import (
     PROFILES,
     get_profile,
@@ -1561,16 +1563,13 @@ class Route3DStudioDock(QDockWidget):
             if layers_a:
                 layer_a = layers_a[0]
                 with contextlib.suppress(Exception):
-                    layer_a.startEditing()
-                    layer_a.deleteFeatures(layer_a.allFeatureIds())
                     f_a = QgsFeature(layer_a.fields())
                     f_a.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(self.point_a.lon, self.point_a.lat)))
                     if layer_a.fields().count() >= 4:
                         f_a.setAttributes(["A", "Point A (Origin)", float(self.point_a.lon), float(self.point_a.lat)])
                     else:
                         f_a.setAttributes(["Point A (Origin)", float(self.point_a.lon), float(self.point_a.lat)])
-                    layer_a.addFeatures([f_a])
-                    layer_a.commitChanges()
+                    self._refill_layer(layer_a, [f_a])
                     layer_a.updateExtents()
                     layer_a.triggerRepaint()
             else:
@@ -1583,7 +1582,7 @@ class Route3DStudioDock(QDockWidget):
                 f_a = QgsFeature(layer_a.fields())
                 f_a.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(self.point_a.lon, self.point_a.lat)))
                 f_a.setAttributes(["A", "Point A (Origin)", float(self.point_a.lon), float(self.point_a.lat)])
-                layer_a.dataProvider().addFeatures([f_a])
+                self._store(layer_a, [f_a])
                 layer_a.updateExtents()
                 sym_a = _create_route_point_marker_symbol("A", "#059669", "#047857")
                 layer_a.setRenderer(QgsSingleSymbolRenderer(sym_a))
@@ -1597,16 +1596,13 @@ class Route3DStudioDock(QDockWidget):
             if layers_b:
                 layer_b = layers_b[0]
                 with contextlib.suppress(Exception):
-                    layer_b.startEditing()
-                    layer_b.deleteFeatures(layer_b.allFeatureIds())
                     f_b = QgsFeature(layer_b.fields())
                     f_b.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(self.point_b.lon, self.point_b.lat)))
                     if layer_b.fields().count() >= 4:
                         f_b.setAttributes(["B", "Point B (Destination)", float(self.point_b.lon), float(self.point_b.lat)])
                     else:
                         f_b.setAttributes(["Point B (Destination)", float(self.point_b.lon), float(self.point_b.lat)])
-                    layer_b.addFeatures([f_b])
-                    layer_b.commitChanges()
+                    self._refill_layer(layer_b, [f_b])
                     layer_b.updateExtents()
                     layer_b.triggerRepaint()
             else:
@@ -1619,7 +1615,7 @@ class Route3DStudioDock(QDockWidget):
                 f_b = QgsFeature(layer_b.fields())
                 f_b.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(self.point_b.lon, self.point_b.lat)))
                 f_b.setAttributes(["B", "Point B (Destination)", float(self.point_b.lon), float(self.point_b.lat)])
-                layer_b.dataProvider().addFeatures([f_b])
+                self._store(layer_b, [f_b])
                 layer_b.updateExtents()
                 sym_b = _create_route_point_marker_symbol("B", "#dc2626", "#991b1b")
                 layer_b.setRenderer(QgsSingleSymbolRenderer(sym_b))
@@ -1813,6 +1809,26 @@ class Route3DStudioDock(QDockWidget):
         # city the user may never have opened.
         return None
 
+    def _store(self, layer: QgsVectorLayer, feats: list) -> None:
+        """Add ``feats`` to a layer, all of them; values the layer refused are left empty and named in a message."""
+        try:
+            lines = write_features(layer, feats)
+        except QgsProcessingException as exc:
+            lines = [str(exc)]
+        for line in lines:
+            if self.iface:      # the message log has the refused values in any case
+                self._notify("warning", line)
+
+    def _refill_layer(self, layer: QgsVectorLayer, feats: list) -> None:
+        """Replace the features of a layer the dock made earlier."""
+        layer.startEditing()
+        layer.deleteFeatures(layer.allFeatureIds())
+        layer.commitChanges()
+        if layer.fields().indexOf("fid") == 0:      # saved as a GeoPackage since: the key comes first
+            for f in feats:
+                f.setAttributes([None, *f.attributes()][:layer.fields().count()])
+        self._store(layer, feats)
+
     def _load_osm_layers_into_qgis(
         self,
         roads: List[Any],
@@ -1830,8 +1846,6 @@ class Route3DStudioDock(QDockWidget):
             if road_layers:
                 road_layer = road_layers[0]
                 with contextlib.suppress(Exception):
-                    road_layer.startEditing()
-                    road_layer.deleteFeatures(road_layer.allFeatureIds())
                     r_feats = []
                     for r in roads:
                         f = QgsFeature(road_layer.fields())
@@ -1839,14 +1853,12 @@ class Route3DStudioDock(QDockWidget):
                         f.setGeometry(QgsGeometry.fromPolylineXY(pts))
                         f.setAttributes([r.name, r.highway_type, int(r.oneway)])
                         r_feats.append(f)
-                    road_layer.addFeatures(r_feats)
-                    road_layer.commitChanges()
+                    self._refill_layer(road_layer, r_feats)
                     road_layer.updateExtents()
                     apply_osm_theme_style(road_layer, theme_key)
             else:
                 road_layer = QgsVectorLayer("LineString?crs=EPSG:4326", "OSM Road Network", "memory")
-                r_pr = road_layer.dataProvider()
-                r_pr.addAttributes([
+                road_layer.dataProvider().addAttributes([
                     QgsField("name", QVariant.String),
                     QgsField("highway", QVariant.String),
                     QgsField("oneway", QVariant.Int),
@@ -1859,7 +1871,7 @@ class Route3DStudioDock(QDockWidget):
                     f.setGeometry(QgsGeometry.fromPolylineXY(pts))
                     f.setAttributes([r.name, r.highway_type, int(r.oneway)])
                     r_feats.append(f)
-                r_pr.addFeatures(r_feats)
+                self._store(road_layer, r_feats)
                 road_layer.updateExtents()
                 road_layer.setCustomProperty("zero2route3d/source", "osm")
                 apply_osm_theme_style(road_layer, theme_key)
@@ -1872,8 +1884,6 @@ class Route3DStudioDock(QDockWidget):
             if bld_layers:
                 bld_layer = bld_layers[0]
                 with contextlib.suppress(Exception):
-                    bld_layer.startEditing()
-                    bld_layer.deleteFeatures(bld_layer.allFeatureIds())
                     b_feats = []
                     for b in buildings:
                         f = QgsFeature(bld_layer.fields())
@@ -1881,14 +1891,12 @@ class Route3DStudioDock(QDockWidget):
                         f.setGeometry(QgsGeometry.fromPolygonXY([pts]))
                         f.setAttributes([b.height_m, b.levels, b.building_type])
                         b_feats.append(f)
-                    bld_layer.addFeatures(b_feats)
-                    bld_layer.commitChanges()
+                    self._refill_layer(bld_layer, b_feats)
                     bld_layer.updateExtents()
                     apply_osm_theme_style(bld_layer, theme_key)
             else:
                 bld_layer = QgsVectorLayer("Polygon?crs=EPSG:4326", "OSM Buildings 3D", "memory")
-                b_pr = bld_layer.dataProvider()
-                b_pr.addAttributes([
+                bld_layer.dataProvider().addAttributes([
                     QgsField("height_m", QVariant.Double),
                     QgsField("levels", QVariant.Int),
                     QgsField("type", QVariant.String),
@@ -1901,7 +1909,7 @@ class Route3DStudioDock(QDockWidget):
                     f.setGeometry(QgsGeometry.fromPolygonXY([pts]))
                     f.setAttributes([b.height_m, b.levels, b.building_type])
                     b_feats.append(f)
-                b_pr.addFeatures(b_feats)
+                self._store(bld_layer, b_feats)
                 bld_layer.updateExtents()
                 bld_layer.setCustomProperty("zero2route3d/source", "osm")
                 apply_osm_theme_style(bld_layer, theme_key)
@@ -1914,22 +1922,18 @@ class Route3DStudioDock(QDockWidget):
             if tree_layers:
                 tree_layer = tree_layers[0]
                 with contextlib.suppress(Exception):
-                    tree_layer.startEditing()
-                    tree_layer.deleteFeatures(tree_layer.allFeatureIds())
                     t_feats = []
                     for t in trees:
                         f = QgsFeature(tree_layer.fields())
                         f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(t.lon, t.lat)))
                         f.setAttributes([t.species, t.height_m, t.canopy_radius_m, t.tree_type])
                         t_feats.append(f)
-                    tree_layer.addFeatures(t_feats)
-                    tree_layer.commitChanges()
+                    self._refill_layer(tree_layer, t_feats)
                     tree_layer.updateExtents()
                     apply_osm_theme_style(tree_layer, theme_key)
             else:
                 tree_layer = QgsVectorLayer("Point?crs=EPSG:4326", "OSM Trees & Greenery", "memory")
-                t_pr = tree_layer.dataProvider()
-                t_pr.addAttributes([
+                tree_layer.dataProvider().addAttributes([
                     QgsField("species", QVariant.String),
                     QgsField("height_m", QVariant.Double),
                     QgsField("canopy_r", QVariant.Double),
@@ -1942,7 +1946,7 @@ class Route3DStudioDock(QDockWidget):
                     f.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(t.lon, t.lat)))
                     f.setAttributes([t.species, t.height_m, t.canopy_radius_m, t.tree_type])
                     t_feats.append(f)
-                t_pr.addFeatures(t_feats)
+                self._store(tree_layer, t_feats)
                 tree_layer.updateExtents()
                 apply_osm_theme_style(tree_layer, theme_key)
                 proj.addMapLayer(tree_layer)
@@ -1953,8 +1957,6 @@ class Route3DStudioDock(QDockWidget):
             if park_layers:
                 park_layer = park_layers[0]
                 with contextlib.suppress(Exception):
-                    park_layer.startEditing()
-                    park_layer.deleteFeatures(park_layer.allFeatureIds())
                     p_feats = []
                     for p in parks:
                         if len(p.polygon) < 3:
@@ -1964,14 +1966,12 @@ class Route3DStudioDock(QDockWidget):
                         f.setGeometry(QgsGeometry.fromPolygonXY([pts]))
                         f.setAttributes([p.name, p.park_type])
                         p_feats.append(f)
-                    park_layer.addFeatures(p_feats)
-                    park_layer.commitChanges()
+                    self._refill_layer(park_layer, p_feats)
                     park_layer.updateExtents()
                     apply_osm_theme_style(park_layer, theme_key)
             else:
                 park_layer = QgsVectorLayer("Polygon?crs=EPSG:4326", "OSM Parks & Green Areas", "memory")
-                p_pr = park_layer.dataProvider()
-                p_pr.addAttributes([
+                park_layer.dataProvider().addAttributes([
                     QgsField("name", QVariant.String),
                     QgsField("park_type", QVariant.String),
                 ])
@@ -1985,7 +1985,7 @@ class Route3DStudioDock(QDockWidget):
                     f.setGeometry(QgsGeometry.fromPolygonXY([pts]))
                     f.setAttributes([p.name, p.park_type])
                     p_feats.append(f)
-                p_pr.addFeatures(p_feats)
+                self._store(park_layer, p_feats)
                 park_layer.updateExtents()
                 park_layer.setCustomProperty("zero2route3d/source", "osm")
                 apply_osm_theme_style(park_layer, theme_key)
@@ -2866,7 +2866,6 @@ class Route3DStudioDock(QDockWidget):
             "📊 02Route 3D — OD Desire Lines",
             "memory",
         )
-        pr = layer.dataProvider()
         feats = []
         for r in rows:
             o_name = r.get("origin_name", "")
@@ -2887,7 +2886,7 @@ class Route3DStudioDock(QDockWidget):
                 float(r.get("climb_m", 0.0)),
             ])
             feats.append(f)
-        pr.addFeatures(feats)
+        self._store(layer, feats)
         layer.updateExtents()
         QgsProject.instance().addMapLayer(layer)
         self._notify("success", f"Added OD Desire Lines layer ({len(feats)} links) to QGIS.")
@@ -3033,8 +3032,7 @@ class Route3DStudioDock(QDockWidget):
             feats.append(feat)
 
         active_keys = [r.profile.key for r in routes_to_add if r and r.profile]
-        pr = layer.dataProvider()
-        pr.addFeatures(feats)
+        self._store(layer, feats)
         layer.updateExtents()
         apply_multiprofile_categorized_renderer(layer, field_name="mode_key", active_keys=active_keys)
 
