@@ -306,6 +306,10 @@ def test_gui_canvas_animator(iface):
     animator.play()
     animator.pause()
     animator.seek_progress(0.5)
+    # Equal steps in degrees at 38.4 N: the ground bearing is atan(cos 38.4) = 38.1 degrees, not 45.
+    heading = next(animator.avatar_layer.getFeatures())["heading"]
+    if abs(heading - 38.1) > 0.1:
+        return _ok("Route2DCanvasAnimator marker heading is a ground bearing", False, str(heading))
     animator.stop()
     animator.clear()
     return _ok("Route2DCanvasAnimator multi-route playback and teardown", True)

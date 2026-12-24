@@ -2357,7 +2357,7 @@ class CorrectedNumbersTests(unittest.TestCase):
         self.assertAlmostEqual(angle, -60.9, delta=0.1)
         self.assertEqual(direction, "left")
 
-    def test_evacuation_does_not_cross_a_gap_between_streets(self) -> None:
+    def test_evacuation_ranks_points_off_the_streets_last(self) -> None:
         # Two parallel banks 300 m apart, no bridge; the origin is on the south bank.
         s0, s1, n0, n1 = self._metres([(0, 0), (800, 0), (0, 300), (800, 300)])
         engine = RoutingEngine3D()
@@ -2366,17 +2366,47 @@ class CorrectedNumbersTests(unittest.TestCase):
         origin = Waypoint(s0[0], s0[1], name="Origin")
         across = Waypoint(n0[0], n0[1], name="North bank")
         along = Waypoint(s1[0], s1[1], name="South bank")
-        with self.assertRaisesRegex(EvacuationRoutingError, "gap of 300 m"):
-            router.calculate_evacuation_route(origin, [Waypoint(n1[0], n1[1], name="North end")])
         plan = router.calculate_evacuation_route(origin, [across, along])
-        self.assertEqual(plan.muster_point.name, "South bank")
-        # A 30 m break in the drawn network is still walked over.
-        e0, e1 = self._metres([(830, 0), (1600, 0)])
-        engine.build_graph([self._street(s0, s1), self._street(e0, e1)])
-        short = EvacuationRouter(engine).calculate_evacuation_route(
-            Waypoint(s1[0], s1[1]), [Waypoint(e1[0], e1[1], name="East")]
+        self.assertEqual((plan.muster_point.name, plan.warnings), ("South bank", []))
+        self.assertEqual(plan.ranked_last, ["North bank (300 m)"])
+        # The only point there is: used, with the metres off the streets.
+        plan = router.calculate_evacuation_route(origin, [across])
+        self.assertAlmostEqual(plan.off_network_m, 300.0, delta=1.0)
+        self.assertIn("300 m from the nearest street", plan.warnings[0])
+        self.assertEqual(plan.to_dict()["muster_off_network_m"], round(plan.muster_off_network_m, 1))
+        # The same without any street on the other bank: nothing used to be said about the crossing.
+        engine.build_graph([self._street(s0, s1)])
+        plan = EvacuationRouter(engine).calculate_evacuation_route(origin, [across])
+        self.assertIn("300 m from the nearest street", plan.warnings[0])
+
+    def test_evacuation_ignores_street_fragments_and_long_blocks(self) -> None:
+        # Muster point 90 m off the end of an 800 m street, beside a loose 20 m footpath.
+        a, b, f0, f1, near_end, mid = self._metres(
+            [(0, 0), (800, 0), (790, 95), (810, 95), (800, 90), (400, 10)]
         )
-        self.assertEqual(short.muster_point.name, "East")
+        engine = RoutingEngine3D()
+        engine.build_graph([self._street(a, b), self._street(f0, f1, highway_type="footway")])
+        router = EvacuationRouter(engine)
+        origin = Waypoint(a[0], a[1])
+        plan = router.calculate_evacuation_route(origin, [Waypoint(near_end[0], near_end[1], name="Park")])
+        self.assertAlmostEqual(plan.route_result.statistics.total_distance_km, 0.890, delta=0.002)
+        self.assertAlmostEqual(plan.muster_off_network_m, 90.0, delta=0.5)
+        self.assertEqual((plan.warnings, plan.ranked_last), ([], []))
+        # Half way along the street, 10 m beside it: 10 m off the street, not 400 m from its end.
+        plan = router.calculate_evacuation_route(origin, [Waypoint(mid[0], mid[1], name="Mid")])
+        self.assertAlmostEqual(plan.muster_off_network_m, 10.0, delta=0.1)
+        self.assertEqual(plan.warnings, [])
+
+    def test_oneway_codes_of_a_layer(self) -> None:
+        from zero2route3d.core.network_source import _oneway_flags
+
+        for value, expected in (
+            ("F", (True, False)), ("T", (True, True)), ("B", (False, False)), (1.0, (True, False)),
+            ("1.0", (True, False)), (-1.0, (True, True)), ("yes", (True, False)), (True, (True, False)),
+            ("reverse", (True, True)), ("t", (False, False)), ("f", (False, False)), (0.0, (False, False)),
+            ("nan", (False, False)), ("", (False, False)), ("no", (False, False)),
+        ):
+            self.assertEqual(_oneway_flags(value), expected, msg=repr(value))
 
     def test_building_relations_become_buildings(self) -> None:
         import json
@@ -2410,17 +2440,29 @@ class CorrectedNumbersTests(unittest.TestCase):
         self.assertEqual((buildings[1].levels, buildings[1].building_type), (5, "apartments"))
 
     def test_slope_of_a_height_grid(self) -> None:
-        from zero2route3d.core.terrain_grid import slope_percent_rows
+        import numpy as np
+
+        from zero2route3d.core.terrain_grid import slope_percent_grid
 
         # Cells of 10 x 20 m, rising 1 m per column and 2 m per row: hypot(10 %, 10 %).
-        plane = [[c + 2.0 * r for c in range(3)] for r in range(3)]
-        for row in slope_percent_rows(plane, [10.0] * 3, [20.0] * 3):
-            for value in row:
-                self.assertAlmostEqual(value, math.hypot(10.0, 10.0))
-        plane[0][0] = None
-        holed = slope_percent_rows(plane, [10.0] * 3, [20.0] * 3)
-        self.assertEqual([[v is None for v in row] for row in holed],
-                         [[True, True, False], [True, False, False], [False, False, False]])
+        plane = np.array([[c + 2.0 * r for c in range(12)] for r in range(12)])
+        slopes = slope_percent_grid(plane, [10.0] * 12, [20.0] * 12)
+        self.assertTrue(np.allclose(slopes, math.hypot(10.0, 10.0)))
+        # A hole keeps its size: the cells beside it use the neighbour on their other side.
+        holed = plane.copy()
+        holed[1:11, 1:11] = np.nan
+        holed[0, 0] = np.inf
+        slopes = slope_percent_grid(holed, [10.0] * 12, [20.0] * 12)
+        self.assertEqual(int(np.isnan(slopes[1:11, 1:11]).sum()), 100)
+        ring = [slopes[0, 1:11], slopes[11, 1:11], slopes[1:11, 0], slopes[1:11, 11]]
+        # Beside the hole a cell of the one-cell ring has no neighbour across the ring.
+        self.assertTrue(all(np.isnan(side[1:-1]).all() for side in ring))
+        wide = plane.copy()
+        wide[4:7, 4:7] = np.nan
+        slopes = slope_percent_grid(wide, [10.0] * 12, [20.0] * 12)
+        self.assertEqual(int(np.isnan(slopes).sum()), 9)
+        self.assertTrue(np.allclose(slopes[~np.isnan(slopes)], math.hypot(10.0, 10.0)))
+        self.assertIsNone(slope_percent_grid(plane, [10.0] * 12, [20.0] * 12, lambda: True))
 
 
 if __name__ == "__main__":

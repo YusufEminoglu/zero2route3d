@@ -7,6 +7,7 @@ values, renderers and field aliases.
 """
 from __future__ import annotations
 
+import math
 import os
 import struct
 import sys
@@ -368,6 +369,16 @@ def run():
           and 32.0 < extracted[0].maxspeed_kmh < 32.3,
           repr(extracted[0] if extracted else None))
 
+    coded = QgsVectorLayer("LineString?crs=EPSG:4326&field=highway:string&field=oneway:string", "coded", "memory")
+    for code in ("F", "T", "B", "1.0"):
+        feature = QgsFeature(coded.fields())
+        feature.setGeometry(QgsGeometry.fromWkt("LineString(27.14 38.42, 27.15 38.42)"))
+        feature.setAttributes(["residential", code])
+        coded.dataProvider().addFeatures([feature])
+    read = [(s.is_oneway, round(s.p1[0], 2)) for s in NetworkSourceManager().extract_from_qgis_layer(coded)]
+    check("one-way codes F, T, B and 1.0 of a layer give the direction of travel",
+          read == [(True, 27.14), (True, 27.15), (False, 27.14), (True, 27.14)], str(read))
+
     # ---- 11. CRS round trip: the same streets in Web Mercator, with the
     # points given in Mercator too, give the same route as in WGS84, and the
     # output comes back in WGS84 on the right spot.
@@ -508,6 +519,75 @@ def run():
               len(line) == 20 and max(line[:9]) < 1e-6 and min(line[10:]) > 0.999 and abs(line[9] - 0.5) < 1e-3,
               f"ok={ok} {[round(v, 3) for v in line]} {errs.errors[:1]}")
 
+        # A NaN that is not declared as no data made every cell of the surface 1.0; a hole of
+        # 10 x 10 declared cells grew to 140.
+        def write_dem(name, holes, no_data=None):
+            path = os.path.join(folder, name)
+            values = [20.0 * math.sin(c / 9.0) + 0.02 * r * r for r in range(60) for c in range(80)]
+            for r, c in holes:
+                values[r * 80 + c] = float("nan") if no_data is None else no_data
+            ds = driver.Create(path, 80, 60, 1, gdal.GDT_Float32)
+            ds.SetGeoTransform((500000.0, 10.0, 0, 4250000.0, 0, -10.0))
+            ds.SetProjection(srs.ExportToWkt())
+            if no_data is not None:
+                ds.GetRasterBand(1).SetNoDataValue(no_data)
+            ds.GetRasterBand(1).WriteRaster(0, 0, 80, 60, struct.pack("4800f", *values))
+            ds = None
+            return QgsRasterLayer(path, name)
+
+        def friction(dem, feedback=None):
+            path = os.path.join(folder, dem.name() + "_out.tif")
+            _res, ok = cost_alg.run({"INPUT_DEM": dem, "OUTPUT": path}, ctx, feedback or ErrorFeedback())
+            if not ok or not os.path.exists(path):
+                return ()
+            out = gdal.Open(path)
+            cells = struct.unpack("4800f", out.GetRasterBand(1).ReadRaster(0, 0, 80, 60, buf_type=gdal.GDT_Float32))
+            out = None
+            return cells
+
+        whole = friction(write_dem("whole.tif", []))
+        nan = friction(write_dem("nan.tif", [(0, 0)]))
+        off = max(abs(a - b) for a, b in zip(whole[2:], nan[2:])) if whole and nan else None
+        check("cost surface: one undeclared NaN is one empty cell",
+              off is not None and nan[0] == -9999.0 and off < 0.02 and len(set(nan)) > 1000,
+              f"{nan[:3]} max difference {off}")
+        holed = friction(write_dem("hole.tif", [(r, c) for r in range(20, 30) for c in range(30, 40)], -32768.0))
+        check("cost surface: a hole of 100 cells stays 100 cells", holed.count(-9999.0) == 100,
+              str(holed.count(-9999.0)))
+        stopped = QgsProcessingFeedback()
+        stopped.cancel()
+        dem = write_dem("cancel.tif", [])
+        friction(dem, stopped)
+        check("cost surface: a cancelled run stops at the slope and leaves no file",
+              not os.path.exists(os.path.join(folder, "cancel.tif_out.tif")))
+
+    # ---- 13b. The evacuation tool says how far a muster point is from the streets.
+    evac_alg = algs.get("emergency_evacuation_3d")
+    if evac_alg is not None:
+        def point(lon, lat):
+            layer = QgsVectorLayer("Point?crs=EPSG:4326", "p", "memory")
+            feature = QgsFeature()
+            feature.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, lat)))
+            layer.dataProvider().addFeatures([feature])
+            layer.updateExtents()
+            return layer
+
+        street = QgsVectorLayer("LineString?crs=EPSG:4326&field=highway:string", "street", "memory")
+        feature = QgsFeature(street.fields())
+        feature.setGeometry(QgsGeometry.fromPolylineXY([QgsPointXY(27.0, 38.4), QgsPointXY(27.01, 38.4)]))
+        feature.setAttributes(["residential"])
+        street.dataProvider().addFeatures([feature])
+        street.updateExtents()
+        res, ok = evac_alg.run({
+            "INPUT_ORIGIN": point(27.0, 38.4), "INPUT_MUSTERS": point(27.01, 38.4027),
+            "INPUT_NETWORK": street, "OUTPUT": "memory:",
+        }, ctx, ErrorFeedback())
+        out = ctx.getMapLayer(res["OUTPUT"]) if ok else None
+        rows = [(f["off_net_m"], f["warning"]) for f in out.getFeatures()] if out is not None and \
+            out.fields().indexOf("off_net_m") >= 0 else []
+        check("evacuation: 300 m off the streets is accepted, measured and warned about",
+              len(rows) == 1 and abs(rows[0][0] - 300.2) < 1.0 and "300 m" in rows[0][1], str(rows))
+
     # ---- 14. An empty zone and a closed facility count as 0, not as 1.
     equity_alg = algs.get("accessibility_equity_scorecard")
     if equity_alg is not None:
@@ -531,6 +611,15 @@ def run():
             "POPULATION_FIELD": "pop", "CAPACITY_FIELD": "cap", "CATCHMENT_RADIUS": 1000.0,
             "OUTPUT_ZONES": "memory:",
         }, ctx, ErrorFeedback())
+        errs = ErrorFeedback()
+        _res, nan_ok = equity_alg.run({
+            "INPUT_DEMAND": points("pop", [(27.0, 4.0), (27.0, float("nan"))]),
+            "INPUT_FACILITIES": points("cap", [(27.0, 8.0)]),
+            "POPULATION_FIELD": "pop", "CAPACITY_FIELD": "cap", "CATCHMENT_RADIUS": 1000.0,
+            "OUTPUT_ZONES": "memory:",
+        }, ctx, errs)
+        check("equity: a NaN population is refused like an empty one",
+              not nan_ok and any("no usable population" in e for e in errs.errors), str(errs.errors[:1]))
         zones = ctx.getMapLayer(res["OUTPUT_ZONES"]) if ok else None
         scores = [f["acc_score"] for f in zones.getFeatures()] if zones is not None else []
         check("equity: population 0 and capacity 0 stay 0",

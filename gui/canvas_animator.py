@@ -335,7 +335,9 @@ class Route2DCanvasAnimator(QObject):
                         self.avatar_layer.dataProvider().changeGeometryValues({feature_id: geometry})
                         look_ahead = min(self.current_time_s + 0.2, avatar.total_duration_s)
                         next_lon, next_lat, _next_ele = avatar.interpolate_position(look_ahead)
-                        heading = math.degrees(math.atan2(next_lon - lon, next_lat - lat))
+                        # On the ground a degree of longitude is shorter than one of latitude.
+                        east = (next_lon - lon) * math.cos(math.radians(lat))
+                        heading = math.degrees(math.atan2(east, next_lat - lat))
                         self.avatar_layer.dataProvider().changeAttributeValues({feature_id: {2: heading}})
                     else:
                         self.avatar_layer = None

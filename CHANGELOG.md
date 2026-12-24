@@ -2,22 +2,45 @@
 
 ## [Unreleased]
 
+Results change: compute a study again before comparing it with one made by an earlier version.
+
 ### Fixed
 
 - Travel time of car, van, truck and paramedic routes respects the posted speed limit of the network, also in
   Pareto and alternative routes (1 km with a 30 km/h limit: 120 s instead of 60 s on a secondary arterial).
 - Isochrones: a street cut by the time limit is reached from both of its ends; the part entered from the end
   that was reached second was missing. Areas can grow.
-- MCDA friction surface: the slope criterion is the slope of the elevation model. It was the elevation itself,
-  so a flat plateau got the highest friction. A DEM with the same slope everywhere is refused with a message.
+- MCDA friction surface: the slope criterion is the slope of the elevation model in percent. It was the elevation
+  itself, so a flat plateau got the highest friction. A DEM with the same slope everywhere is refused with a
+  message. Cells without data, undeclared NaN included, stay empty; beside them and along the edge the slope is
+  taken to the one neighbour that has a height. The run can be cancelled during the slope step.
 - Shade estimate from street orientation: the angle between street and sun runs from 0 to 90 degrees and back;
   a street 100 degrees from the sun counted as 10.
 - Accessibility scorecard: the Palma ratio is read off the Lorenz curve and has no value when the bottom 40 %
   reach nothing (it was 1.00). A zone with population 0 and a facility with capacity 0 count as 0, not as 1.
-- Cue sheet: turn angles use ground bearings, so directions away from the equator are no longer flattened.
-- Evacuation: a muster point that can only be reached by leaving the streets across a gap of more than 50 m is
-  not chosen; if none is left, the message gives the width of the gap.
+- Accessibility scorecard: a population or capacity of NaN is refused with the feature and field named, like an
+  empty value; it set every score to 0.
+- Cue sheet and the moving marker on the map: directions use ground bearings, so they are no longer distorted
+  away from the equator (at 60 N a left turn of 61 degrees was given as 42).
+- Evacuation: the straight way between a point and the streets is measured and reported. A muster point more than
+  100 m from the streets of its route is used only when no other can be reached, and the result then carries a
+  warning, because a river or a railway may lie between; it used to be drawn across without a word.
+- One-way field of a network layer: the Geofabrik codes F (with the line), T (against it) and B (both ways) and
+  decimal values (1.0, -1.0) are read; these streets were taken as two-way.
 - OpenStreetMap buildings mapped as multipolygon relations are read (courtyards are filled); they were skipped.
+
+### Added
+
+- Evacuation layer: fields `off_net_m` (metres off the streets, the longer of the two ends) and `warning`.
+
+### Outputs whose values or meaning change
+
+- Duration and mean speed of motor vehicle routes, and the arrival times derived from them.
+- Isochrone areas and reached streets.
+- MCDA friction raster: every cell when a DEM is used (slope instead of elevation).
+- Shade shares of routes estimated from street orientation; turn angles and directions of the cue sheet.
+- Accessibility scores and Gini when a zone or facility has 0; `palma_ratio` in all cases, and it can be empty.
+- Evacuation: the chosen muster point can differ. Routes on layers with F, T or decimal one-way codes can differ.
 
 ## [1.2.3] - 2026-11-13
 

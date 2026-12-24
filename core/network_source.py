@@ -63,6 +63,25 @@ class NetworkSourceCancelled(NetworkSourceError):
 _READ_CHUNK_BYTES = 64 * 1024
 
 
+def _oneway_flags(value: Any) -> Tuple[bool, bool]:
+    """(one-way, against the drawing direction) of a layer attribute.
+
+    OSM values (yes, true, 1, -1, reverse), also as decimals (1.0), and the capitals of Geofabrik:
+    F with the line, T against it, B both ways. A lower-case t or f is a true/false text of a
+    database, not a direction, and is read as two-way.
+    """
+    text = str(value).strip()
+    if text in ("F", "T"):
+        return True, text == "T"
+    text = text.lower()
+    try:
+        text = str(int(float(text))) if float(text) in (1.0, -1.0) else text
+    except ValueError:
+        pass
+    reverse = text in {"-1", "reverse"}
+    return reverse or text in {"yes", "1", "true"}, reverse
+
+
 class NetworkSourceManager:
     """Acquires, caches, geocodes, and parses topological road networks."""
 
@@ -398,9 +417,7 @@ class NetworkSourceManager:
                 motor_vehicle = str(attribute(("motor_vehicle", "motorcar", "vehicle"), ""))
                 lit = str(attribute(("lit", "lighting"), ""))
                 sidewalk = str(attribute(("sidewalk",), ""))
-                oneway_text = str(attribute(("oneway", "one_way"), "")).strip().lower()
-                is_oneway = oneway_text in {"yes", "1", "true", "-1", "reverse"}
-                reverse_oneway = oneway_text in {"-1", "reverse"}
+                is_oneway, reverse_oneway = _oneway_flags(attribute(("oneway", "one_way"), ""))
                 maxspeed_kmh = self._parse_speed_kmh(attribute(("maxspeed", "speed_limit"), None))
                 oneway_bicycle = str(attribute(("oneway:bicycle", "oneway_bicycle", "oneway_bike"), ""))
                 oneway_foot = str(attribute(("oneway:foot", "oneway_foot"), ""))
