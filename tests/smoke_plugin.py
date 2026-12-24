@@ -355,6 +355,22 @@ def test_dock_animation_playback(iface):
         dock.teardown()
         return _ok("Dock btn_anim_play pause toggle", False)
 
+    # Downloaded streets: oneway=-1 stays one-way, against the drawing direction, when the layer is read again.
+    from qgis.core import QgsProject
+    from zero2route3d.core.network_source import NetworkSourceManager
+    from zero2route3d.core.osm_downloader import OsmRoad
+
+    line = [(27.14, 38.42), (27.15, 38.42)]
+    read = []
+    for _round in ("new layer", "layer used again"):
+        dock._load_osm_layers_into_qgis([OsmRoad(str(v), line, "primary", oneway=v) for v in (-1, 1, 0)], [])
+        layer = QgsProject.instance().mapLayersByName("OSM Road Network")[0]
+        read.append([(s.is_oneway, round(s.p1[0], 2)) for s in NetworkSourceManager().extract_from_qgis_layer(layer)])
+    QgsProject.instance().removeMapLayer(layer.id())  # later tests expect an empty project
+    if read != [[(True, 27.15), (True, 27.14), (False, 27.14)]] * 2:
+        dock.teardown()
+        return _ok("Downloaded OSM streets keep oneway=-1", False, str(read))
+
     dock.teardown()
     return _ok("Route3DStudioDock unified start/pause animation toggle", True)
 

@@ -2397,6 +2397,38 @@ class CorrectedNumbersTests(unittest.TestCase):
         self.assertAlmostEqual(plan.muster_off_network_m, 10.0, delta=0.1)
         self.assertEqual(plan.warnings, [])
 
+    def test_alternative_route_respects_the_posted_limit(self) -> None:
+        # Two ways from A to B, both 1000 m of primary road: a straight one, and one of 2 x 600 m by C.
+        # All limits are 20 km/h: the alternative takes 3.6 minutes (it was 2.4, at 30 km/h for any road).
+        a, b, m, c = self._metres([(0, 0), (1000, 0), (500, 0), (500, math.sqrt(600**2 - 500**2))])
+        engine = RoutingEngine3D()
+        engine.build_graph([
+            self._street(p, q, highway_type="primary", hierarchy_rank=2, maxspeed_kmh=20.0)
+            for p, q in ((a, m), (m, b), (a, c), (c, b))
+        ])
+        result = engine.calculate_route([Waypoint(a[0], a[1]), Waypoint(b[0], b[1])], profile_key="car")
+        self.assertEqual(len(result.alternative_routes), 1)
+        self.assertAlmostEqual(result.alternative_routes[0]["distance_km"], 1.2, delta=0.002)
+        self.assertAlmostEqual(result.alternative_routes[0]["duration_min"], 3.6, delta=0.01)
+
+    def test_downloaded_streets_keep_the_reversed_oneway(self) -> None:
+        import json
+        from unittest import mock
+
+        from zero2route3d.core import osm_downloader
+
+        line = [{"lon": 0.0, "lat": 0.0}, {"lon": 1.0, "lat": 0.0}]
+        payload = {"elements": [
+            {"type": "way", "id": i, "tags": {"highway": "primary", **tags}, "geometry": line}
+            for i, tags in enumerate(({"oneway": "-1"}, {"oneway": "yes"}, {"oneway": "no"}, {}))
+        ]}
+        response = mock.Mock(status=200)
+        response.read.return_value = json.dumps(payload).encode("utf-8")
+        with mock.patch.object(osm_downloader.http.client, "HTTPSConnection") as connection:
+            connection.return_value.getresponse.return_value = response
+            roads, _buildings = osm_downloader.OsmDataFetcher.fetch_roads_and_buildings((0.0, 0.0, 2.0, 1.0))
+        self.assertEqual([r.oneway for r in roads], [-1, 1, 0, 0])
+
     def test_oneway_codes_of_a_layer(self) -> None:
         from zero2route3d.core.network_source import _oneway_flags
 

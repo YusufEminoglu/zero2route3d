@@ -35,7 +35,7 @@ class OsmRoad:
     geometry: List[Tuple[float, float]]  # [(lon, lat), ...]
     highway_type: str = "residential"
     name: str = ""
-    oneway: bool = False
+    oneway: int = 0  # 1 with the drawing direction, -1 against it, 0 both ways
     maxspeed: Optional[float] = None
 
 
@@ -62,6 +62,14 @@ class OsmPark:
     polygon: List[Tuple[float, float]]  # [(lon, lat), ...]
     park_type: str = "park"
     name: str = ""
+
+
+def _oneway_direction(tag: Any) -> int:
+    """OSM oneway tag as 1 (with the drawing direction), -1 (against it) or 0 (both ways)."""
+    text = str(tag).strip().lower()
+    if text in ("-1", "reverse"):
+        return -1
+    return 1 if text in ("yes", "1", "true") else 0
 
 
 def _ring_coordinates(points: Any) -> List[Tuple[float, float]]:
@@ -214,7 +222,7 @@ class OsmDataFetcher:
                                         geometry=coords,
                                         highway_type=str(tags.get("highway", "residential")),
                                         name=str(tags.get("name", "")),
-                                        oneway=tags.get("oneway") in ("yes", "1", "true"),
+                                        oneway=_oneway_direction(tags.get("oneway")),
                                     )
                                 )
 

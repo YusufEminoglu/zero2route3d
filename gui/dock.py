@@ -1837,7 +1837,7 @@ class Route3DStudioDock(QDockWidget):
                         f = QgsFeature(road_layer.fields())
                         pts = [QgsPointXY(p[0], p[1]) for p in r.geometry]
                         f.setGeometry(QgsGeometry.fromPolylineXY(pts))
-                        f.setAttributes([r.name, r.highway_type, 1 if r.oneway else 0])
+                        f.setAttributes([r.name, r.highway_type, int(r.oneway)])
                         r_feats.append(f)
                     road_layer.addFeatures(r_feats)
                     road_layer.commitChanges()
@@ -1857,7 +1857,7 @@ class Route3DStudioDock(QDockWidget):
                     f = QgsFeature()
                     pts = [QgsPointXY(p[0], p[1]) for p in r.geometry]
                     f.setGeometry(QgsGeometry.fromPolylineXY(pts))
-                    f.setAttributes([r.name, r.highway_type, 1 if r.oneway else 0])
+                    f.setAttributes([r.name, r.highway_type, int(r.oneway)])
                     r_feats.append(f)
                 r_pr.addFeatures(r_feats)
                 road_layer.updateExtents()

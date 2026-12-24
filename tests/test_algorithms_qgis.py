@@ -379,6 +379,17 @@ def run():
     check("one-way codes F, T, B and 1.0 of a layer give the direction of travel",
           read == [(True, 27.14), (True, 27.15), (False, 27.14), (True, 27.14)], str(read))
 
+    geofabrik = QgsVectorLayer("LineString?crs=EPSG:4326&field=fclass:string", "geofabrik", "memory")
+    for road_class in ("motorway", "primary", "steps"):
+        feature = QgsFeature(geofabrik.fields())
+        feature.setGeometry(QgsGeometry.fromWkt("LineString(27.14 38.42, 27.15 38.42)"))
+        feature.setAttributes([road_class])
+        geofabrik.dataProvider().addFeatures([feature])
+    read = [(s.highway_type, s.hierarchy_rank, s.is_steps)
+            for s in NetworkSourceManager().extract_from_qgis_layer(geofabrik)]
+    check("fclass of a Geofabrik layer is the road class",
+          read == [("motorway", 1, False), ("primary", 2, False), ("steps", 5, True)], str(read))
+
     # ---- 11. CRS round trip: the same streets in Web Mercator, with the
     # points given in Mercator too, give the same route as in WGS84, and the
     # output comes back in WGS84 on the right spot.

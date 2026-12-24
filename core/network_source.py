@@ -405,7 +405,7 @@ class NetworkSourceManager:
                                 return value
                     return default
 
-                highway = str(attribute(("highway", "type", "road_type", "class", "kind"), "residential"))
+                highway = str(attribute(("highway", "fclass", "type", "road_type", "class", "kind"), "residential"))
 
                 hierarchy = self._highway_to_hierarchy(highway)
                 is_steps = "step" in highway.lower() or "merdiven" in highway.lower()

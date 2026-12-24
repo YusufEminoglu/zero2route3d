@@ -28,6 +28,8 @@ Results change: compute a study again before comparing it with one made by an ea
   warning, because a river or a railway may lie between; it used to be drawn across without a word.
 - One-way field of a network layer: the Geofabrik codes F (with the line), T (against it) and B (both ways) and
   decimal values (1.0, -1.0) are read; these streets were taken as two-way.
+- Geofabrik layers: the field `fclass` is read as the road class; every street counted as residential.
+- Downloaded OSM road layer: `oneway=-1` is kept as one-way against the drawing direction (it was two-way).
 - OpenStreetMap buildings mapped as multipolygon relations are read (courtyards are filled); they were skipped.
 
 ### Added
@@ -41,7 +43,8 @@ Results change: compute a study again before comparing it with one made by an ea
 - MCDA friction raster: every cell when a DEM is used (slope instead of elevation).
 - Shade shares of routes estimated from street orientation; turn angles and directions of the cue sheet.
 - Accessibility scores and Gini when a zone or facility has 0; `palma_ratio` in all cases, and it can be empty.
-- Evacuation: the chosen muster point can differ. Routes on layers with F, T or decimal one-way codes can differ.
+- Evacuation: the chosen muster point can differ. Routes on layers with F, T or decimal one-way codes,
+  on Geofabrik layers with `fclass` and on downloaded streets with `oneway=-1` can differ.
 
 ## [1.2.3] - 2026-11-13
 
